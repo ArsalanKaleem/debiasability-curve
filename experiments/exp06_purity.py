@@ -6,10 +6,9 @@ entanglement phenomenon and would redirect the mechanism story to redundancy.
 Also writes the full feature table per rho for the appendix.
 """
 from _common import common_row, rho_list, setup
-from p12.activations import activation_pool
 from p12.entanglement import overlap_top_k, set_purity, split_half_stability
 from p12.evaluate import prepare
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, rank_latents
 from p12.features import select_top_k
 from p12.utils import LOG, ensure_dir, write_metric_dict
@@ -20,7 +19,7 @@ def main():
     out_dir = ensure_dir("results/feature_tables")
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         fdf.to_csv(out_dir / f"features_{cfg.data['dataset']}_rho{int(rho*100):03d}.csv", index=False)
 

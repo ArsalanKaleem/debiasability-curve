@@ -7,11 +7,10 @@ decodability, some only target accuracy, some both.
 Language discipline: this licenses interventional claims, not counterfactual ones.
 """
 from _common import common_row, rho_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import prepare
 from p12.features import select_top_k
 from p12.interventions import single_latent_effects
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, rank_latents
 from p12.utils import LOG, ensure_dir
 import pandas as pd
@@ -23,7 +22,7 @@ def main():
     out_dir = ensure_dir("results/causal")
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         scores = rank_latents(sae, reps, labels, cfg)
         top = select_top_k(scores, args.top)

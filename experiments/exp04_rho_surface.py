@@ -7,9 +7,8 @@ Contradicts H1: flat or monotone-increasing recovery within CIs.
 Either way: the first published curve rather than a single point.
 """
 from _common import common_row, rho_list, seed_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, sweep_k
 from p12.utils import LOG, write_metric_dict
 
@@ -18,7 +17,7 @@ def main():
     cfg, writer, args = setup("exp04_rho_surface")
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         for seed in seed_list(cfg):
             base = fit_baselines(reps, labels, cfg, seed=seed)

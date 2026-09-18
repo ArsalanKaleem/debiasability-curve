@@ -39,31 +39,53 @@ def _pick(df, experiment, metric, method=None):
 
 
 def fig_rho_curve(df):
-    """F1: recovered counterfactual accuracy vs rho, with the noise band."""
-    sub = _pick(df, "exp04_rho_surface", "recovered_cf_acc")
-    if sub.empty:
+    """F1: the curve, in two panels.
+
+    Left panel is the RAW accuracy gain, which is defined at every rho. Right
+    panel is the normalised recovered fraction, which is NaN wherever the skyline
+    barely beats the baseline. The paper leads with the left panel for exactly
+    that reason - the field's standard score cannot draw the low-rho half of its
+    own curve.
+    """
+    gain = _pick(df, "exp04_rho_surface", "gain_cf_acc")
+    ratio = _pick(df, "exp04_rho_surface", "recovered_cf_acc")
+    if gain.empty and ratio.empty:
         return LOG.warning("F1 skipped: no exp04 rows")
-    best = (sub.groupby(["rho", "seed"])["value"].max().reset_index())
-    agg = aggregate_seeds(best, ["rho"])
 
-    floor = _pick(df, "exp15_controls", "noise_min_detectable")
-    band = float(floor["value"].mean()) if not floor.empty else None
+    floor_gain = _pick(df, "exp15_controls", "noise_gain_min_detectable")
+    floor_ratio = _pick(df, "exp15_controls", "noise_min_detectable")
 
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.errorbar(agg["rho"], agg["mean"],
-                yerr=[agg["mean"] - agg["ci_low"], agg["ci_high"] - agg["mean"]],
-                marker="o", capsize=3, label="SHIFT (best k)")
-    if band is not None:
-        ax.axhspan(-band, band, color="grey", alpha=0.2, label="noise floor")
-    ax.axhline(0, color="black", lw=0.8)
-    ax.set_xlabel("training correlation rho")
-    ax.set_ylabel("recovered fraction (counterfactual)")
-    ax.set_title("Correlation-debiasability curve")
-    ax.legend()
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+    panels = [
+        (axes[0], gain, floor_gain, "counterfactual accuracy gain", "Raw gain (always defined)"),
+        (axes[1], ratio, floor_ratio, "recovered fraction", "Normalised (undefined at low rho)"),
+    ]
+    tables = []
+    for ax, sub, floor, ylabel, title in panels:
+        if sub.empty:
+            ax.text(0.5, 0.5, "no data", ha="center", va="center")
+            ax.set_title(title)
+            continue
+        best = sub.groupby(["rho", "seed"])["value"].max().reset_index()
+        agg = aggregate_seeds(best.dropna(subset=["value"]), ["rho"])
+        tables.append(agg.assign(metric=ylabel))
+        ax.errorbar(agg["rho"], agg["mean"],
+                    yerr=[agg["mean"] - agg["ci_low"], agg["ci_high"] - agg["mean"]],
+                    marker="o", capsize=3, label="SHIFT (best k)")
+        band = float(floor["value"].mean()) if not floor.empty else None
+        if band is not None and np.isfinite(band):
+            ax.axhspan(-band, band, color="grey", alpha=0.2, label="noise floor")
+        ax.axhline(0, color="black", lw=0.8)
+        ax.set_xlabel("training correlation rho")
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        ax.legend(fontsize=8)
+    fig.suptitle("Correlation-debiasability curve")
     fig.tight_layout()
     fig.savefig(FIGDIR / "f1_rho_curve.png", dpi=300)
     plt.close(fig)
-    save_table(agg, "t1_rho_curve.csv")
+    if tables:
+        save_table(pd.concat(tables, ignore_index=True), "t1_rho_curve.csv")
 
 
 def fig_rho_k_heatmap(df):

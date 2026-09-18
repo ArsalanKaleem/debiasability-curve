@@ -9,10 +9,9 @@ Contradicts H3: leakage collapses to chance after a handful of latents, which
 would mean the spurious concept is localised and trimming is well-posed.
 """
 from _common import common_row, rho_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import prepare
 from p12.metrics import redundancy_index, residual_leakage
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, sweep_k
 from p12.utils import LOG
 
@@ -22,7 +21,7 @@ def main():
     k_grid = cfg.selection["k_grid"]
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         row = common_row(cfg, experiment="exp08_redundancy", rho=rho,
                          seed=cfg.run["seed"], split="balanced", n=len(reps["balanced"]))

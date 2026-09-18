@@ -11,10 +11,9 @@ single-SAE numbers are reproducible in principle.
 from itertools import combinations
 
 from _common import common_row, rho_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
 from p12.features import selection_overlap
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, vanilla_shift
 from p12.utils import LOG
 import numpy as np
@@ -27,7 +26,6 @@ def main():
     k = cfg.selection["k_features"]
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        pool = activation_pool(cfg, rho=rho)
         base = fit_baselines(reps, labels, cfg, seed=cfg.run["seed"])
         row = common_row(cfg, experiment="exp12_seed_stability", rho=rho,
                          split="balanced", n=len(reps["balanced"]))
@@ -35,7 +33,7 @@ def main():
         selections, recoveries = {}, {}
         for sae_seed in args.sae_seeds:
             cfg.set_path("sae.seed", sae_seed)
-            sae = get_sae(cfg, X_train=pool, seed=sae_seed)
+            sae = get_sae_for_run(cfg, seed=sae_seed)
             fdf = compute_feature_table(sae, reps, labels, cfg)
             result = vanilla_shift(sae, reps, labels, cfg, k, feature_df=fdf,
                                    seed=cfg.run["seed"])

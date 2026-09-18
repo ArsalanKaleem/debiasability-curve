@@ -22,11 +22,10 @@ Contradicts it: a systematic gap, in which case report both everywhere and say
 which one the headline numbers use.
 """
 from _common import common_row, rho_list, seed_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
 from p12.features import select_top_k
 from p12.interventions import ablate_latents, mean_patch_latents
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, rank_latents
 from p12.utils import LOG, write_metric_dict
 
@@ -35,7 +34,7 @@ def main():
     cfg, writer, args = setup("exp17_ablation_mode")
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         scores = rank_latents(sae, reps, labels, cfg)
 

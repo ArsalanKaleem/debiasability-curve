@@ -17,12 +17,11 @@ Contradicts it: a different shape, which is a finding in its own right and moves
 model-dependence from a limitation to a result (H8 territory).
 """
 from _common import common_row, rho_list, seed_list, setup
-from p12.activations import activation_pool
 from p12.entanglement import overlap_top_k, set_purity
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
 from p12.features import select_top_k
 from p12.metrics import redundancy_index, residual_leakage
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, rank_latents, sweep_k
 from p12.utils import LOG, ensure_dir, write_metric_dict
 
@@ -42,7 +41,7 @@ def main():
                       "--config configs/gpt2.yaml --layers %d", exc, cfg.model["layer"])
             continue
 
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         fdf.to_csv(out_dir / f"features_{model_tag}_{cfg.data['dataset']}_rho{int(rho*100):03d}.csv",
                    index=False)

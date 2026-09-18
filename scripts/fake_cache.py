@@ -35,6 +35,11 @@ def main():
             X[:, 2] += 1.0 * y + 1.0 * s  # entangled direction
             X[:, 3] += 1.2 * s            # redundant spurious copy
             path = cache_path(cfg, name, cfg.model["layer"], rho)
+            if path.exists() and np.load(path).shape[1] != d:
+                raise SystemExit(
+                    f"REFUSING to overwrite {path.name}: it has "
+                    f"{np.load(path).shape[1]} dims, not {d}. That looks like a REAL "
+                    "activation cache. Delete data/cache yourself if you meant to.")
             path.parent.mkdir(parents=True, exist_ok=True)
             np.save(path, X.astype(np.float16))
             LOG.info("fake cache %s (%d x %d)", path.name, n, d)

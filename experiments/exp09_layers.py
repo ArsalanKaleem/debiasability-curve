@@ -7,10 +7,9 @@ justifies a single-layer analysis for the rest of the paper.
 Fixes the canonical layer used everywhere else - record the choice in the log.
 """
 from _common import common_row, setup
-from p12.activations import activation_pool
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
 from p12.probes import probe_accuracy
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import vanilla_shift
 from p12.utils import LOG, write_metric_dict
 
@@ -26,7 +25,7 @@ def main():
         except FileNotFoundError:
             LOG.warning("layer %d not cached - skipping", layer)
             continue
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho, layer=layer))
+        sae = get_sae_for_run(cfg)   # layer is part of the SAE name, so this is per-layer
         base = fit_baselines(reps, labels, cfg, seed=cfg.run["seed"])
         result = vanilla_shift(sae, reps, labels, cfg, k, seed=cfg.run["seed"])
         metrics = evaluate_edit(result.reps_edit, labels, cfg, base, seed=cfg.run["seed"])

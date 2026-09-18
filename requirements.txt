@@ -15,3 +15,10 @@ datasets>=2.18
 
 # Optional: faster parquet IO. Falls back to CSV if absent.
 pyarrow>=14.0
+
+# Optional: memory reporting on Windows (Unix uses the stdlib `resource` module).
+# Without it peak-RAM logging reports NaN via a Win32 fallback; nothing breaks.
+psutil>=5.9
+
+# Dev
+pytest>=7.4

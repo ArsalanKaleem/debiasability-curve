@@ -8,12 +8,11 @@ Contradicts H8: trimming wins somewhere outside the noise floor - which would be
 the strongest positive result available at this scale.
 """
 from _common import common_row, rho_list, seed_list, setup
-from p12.activations import activation_pool
 from p12.erasure import fit_eraser
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
 from p12.features import matched_neurons
 from p12.interventions import ablate_neurons
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import random_trim, vanilla_shift
 from p12.utils import LOG, write_metric_dict
 
@@ -25,7 +24,7 @@ def main():
     k = cfg.selection["k_features"]
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         for seed in seed_list(cfg):
             base = fit_baselines(reps, labels, cfg, seed=seed)
             row = common_row(cfg, experiment="exp13_baselines", rho=rho, seed=seed,

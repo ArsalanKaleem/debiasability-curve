@@ -44,3 +44,19 @@ def test_cache_path_separates_hook_points():
     assert len({resid, mlp, attn}) == 3
     assert "_mlp_" in mlp and "_attn_" in attn
     assert "resid" not in resid, "residual filenames stay backwards compatible"
+
+
+def test_utils_import_and_ram_report_without_resource_module(monkeypatch):
+    """`resource` is Unix-only. Nothing may hard-depend on it.
+
+    Regression test: the first Windows run of this repo died at import time
+    because src/p12/utils.py did `import resource` at module level.
+    """
+    import p12.utils as utils
+
+    monkeypatch.setattr(utils, "resource", None)
+    value = utils.peak_ram_mb()          # must not raise
+    assert isinstance(value, float)      # NaN is an acceptable answer
+
+    with utils.timer("no-resource"):     # logging path must survive NaN
+        pass

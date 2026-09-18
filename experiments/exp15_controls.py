@@ -11,9 +11,8 @@ The spread of `recovered_cf_acc` across these gives the minimum detectable
 effect. Every later claim is compared against it.
 """
 from _common import common_row, rho_list, setup
-from p12.activations import activation_pool
 from p12.evaluate import evaluate_edit, fit_baselines, prepare
-from p12.sae import get_sae
+from p12.sae import get_sae_for_run
 from p12.shift import compute_feature_table, random_trim, target_trim, vanilla_shift
 from p12.stats import noise_floor
 from p12.utils import LOG, write_metric_dict
@@ -26,12 +25,12 @@ def main():
     n_runs = cfg.stats["noise_floor_runs"]
     for rho in rho_list(cfg, args):
         reps, labels, _ = prepare(cfg, rho)
-        sae = get_sae(cfg, X_train=activation_pool(cfg, rho=rho))
+        sae = get_sae_for_run(cfg)
         fdf = compute_feature_table(sae, reps, labels, cfg)
         row = common_row(cfg, experiment="exp15_controls", rho=rho, split="all",
                          n=len(reps["balanced"]))
 
-        null_values = []
+        null_values, null_gains = [], []
         for seed in range(n_runs):
             base = fit_baselines(reps, labels, cfg, seed=seed)
             conditions = {
@@ -46,11 +45,22 @@ def main():
                 write_metric_dict(writer, metrics, method=name, k=k, seed=seed, **row)
                 if name in ("refit_only", "random_latents"):
                     null_values.append(metrics.get("recovered_cf_acc", np.nan))
+                    null_gains.append(metrics.get("gain_cf_acc", np.nan))
+
+        # Two floors. The ratio-based one is NaN wherever the skyline barely beats
+        # the baseline (low rho), which is exactly where you still need a floor -
+        # so the accuracy-based one is the version that is always defined, and the
+        # one figures should use.
         floor = noise_floor(null_values)
+        floor_gain = noise_floor(null_gains)
         write_metric_dict(writer, {f"noise_{kk}": v for kk, v in floor.items()},
                           method="noise_floor", k=k, seed=-1, **row)
-        LOG.info("rho=%.2f  noise floor: std=%.4f  min detectable=%.4f",
-                 rho, floor["std"], floor["min_detectable"])
+        write_metric_dict(writer, {f"noise_gain_{kk}": v for kk, v in floor_gain.items()},
+                          method="noise_floor", k=k, seed=-1, **row)
+        LOG.info("rho=%.2f  noise floor: recovered std=%.4f (min detectable %.4f) | "
+                 "accuracy std=%.4f (min detectable %.4f)",
+                 rho, floor["std"], floor["min_detectable"],
+                 floor_gain["std"], floor_gain["min_detectable"])
 
 
 if __name__ == "__main__":

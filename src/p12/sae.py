@@ -211,16 +211,54 @@ def _mean_abs_cos(W: np.ndarray, sample: int = 512, seed: int = 0) -> float:
 
 
 # --------------------------------------------------------------------------
+def training_corpus_rho(cfg: Config) -> float:
+    """Which corpus the SAE is trained on.
+
+    The autoencoder must NOT vary with the experimental condition, or it becomes
+    a confound for C1: a curve measured with a different dictionary at every rho
+    is not a curve of the intervention, it is a curve of the dictionary. So the
+    default is a single fixed reference corpus (balanced, rho = sae.reference_rho)
+    reused at every rho, mirroring the published practice of taking one
+    pretrained SAE off the shelf.
+
+    Setting sae.train_corpus_rho deliberately overrides this. That is E11 - the
+    hedging test - where varying the SAE's own training correlation IS the
+    experiment.
+    """
+    explicit = cfg.sae.get("train_corpus_rho")
+    return float(cfg.sae.get("reference_rho", 0.5)) if explicit is None else float(explicit)
+
+
 def sae_name(cfg: Config, seed: Optional[int] = None) -> str:
     s = cfg.sae
     seed = s["seed"] if seed is None else seed
-    corpus = "generic" if s.get("train_corpus_rho") is None else f"rho{int(s['train_corpus_rho']*100):03d}"
+    # The corpus is always named, never implicit: an SAE trained on rho=0.5 data
+    # and one trained on rho=1.0 data must never share a filename.
+    corpus = f"corpus{int(round(training_corpus_rho(cfg) * 100)):03d}"
     model_tag = cfg.model["name"].split("/")[-1]
     return f"{model_tag}_L{cfg.model['layer']}_{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_s{seed}"
 
 
 def sae_path(cfg: Config, seed: Optional[int] = None) -> Path:
     return REPO_ROOT / cfg.paths["saes"] / f"{sae_name(cfg, seed)}.npz"
+
+
+def get_sae_for_run(cfg: Config, seed: Optional[int] = None) -> "SAE":
+    """The SAE an experiment should use: fixed reference corpus, cached by name.
+
+    Every experiment calls this instead of building its own training pool, so the
+    dictionary cannot silently change with the condition being measured.
+    """
+    from .activations import activation_pool
+
+    path = sae_path(cfg, seed)
+    if path.exists():
+        LOG.info("loading SAE %s", path.name)
+        return SAE.load(path)
+    corpus_rho = training_corpus_rho(cfg)
+    LOG.info("no cached SAE; training on the rho=%.2f reference corpus", corpus_rho)
+    pool = activation_pool(cfg, rho=corpus_rho, max_rows=cfg.sae["train_tokens"])
+    return get_sae(cfg, X_train=pool, seed=seed)
 
 
 def get_sae(cfg: Config, X_train: Optional[np.ndarray] = None,
