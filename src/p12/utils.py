@@ -6,7 +6,10 @@ import logging
 import os
 import platform
 import random
-import resource
+try:
+    import resource            # Unix only; absent on Windows
+except ImportError:            # pragma: no cover - platform dependent
+    resource = None
 import subprocess
 import sys
 import time
@@ -67,9 +70,52 @@ def git_commit() -> str:
 
 
 def peak_ram_mb() -> float:
-    """Peak resident set size of this process, in MB (Linux/macOS)."""
-    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return usage / 1024 if platform.system() != "Darwin" else usage / (1024 * 1024)
+    """Peak resident set size of this process, in MB. Cross-platform.
+
+    Unix: resource.getrusage (ru_maxrss is KB on Linux, bytes on macOS).
+    Windows: psutil if installed, else the Win32 GetProcessMemoryInfo call.
+    Returns NaN rather than raising if none of those work - memory reporting is
+    a convenience, and it must never be the reason an experiment dies.
+    """
+    if resource is not None:
+        usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return usage / 1024 if platform.system() != "Darwin" else usage / (1024 * 1024)
+
+    try:
+        import psutil
+
+        return psutil.Process().memory_info().peak_wset / (1024 * 1024)
+    except Exception:
+        pass
+
+    try:  # no psutil: ask Windows directly
+        import ctypes
+        from ctypes import wintypes
+
+        class _ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = _ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        handle = ctypes.windll.kernel32.GetCurrentProcess()
+        if ctypes.windll.psapi.GetProcessMemoryInfo(
+                handle, ctypes.byref(counters), counters.cb):
+            return counters.PeakWorkingSetSize / (1024 * 1024)
+    except Exception:
+        pass
+
+    return float("nan")
 
 
 @contextmanager
