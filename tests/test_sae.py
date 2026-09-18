@@ -1,0 +1,46 @@
+"""The SAE must reconstruct, stay sparse, and round-trip through disk."""
+import numpy as np
+import pytest
+
+from p12.sae import SAE, SAEConfig
+
+
+@pytest.fixture(scope="module")
+def toy():
+    rng = np.random.default_rng(0)
+    d, n_true, k, n = 24, 32, 3, 4000
+    D = rng.normal(size=(d, n_true))
+    D /= np.linalg.norm(D, axis=0, keepdims=True)
+    Z = np.zeros((n, n_true), dtype=np.float32)
+    for i in range(n):
+        idx = rng.choice(n_true, k, replace=False)
+        Z[i, idx] = rng.uniform(0.5, 1.5, k)
+    return (Z @ D.T).astype(np.float32)
+
+
+def test_topk_is_exactly_sparse(toy):
+    sae = SAE(SAEConfig(d_in=toy.shape[1], width=48, k=3, epochs=2, batch_size=128))
+    z = sae.encode(toy[:50])
+    assert (z > 0).sum(axis=1).max() <= 3
+
+
+def test_training_reduces_error(toy):
+    sae = SAE(SAEConfig(d_in=toy.shape[1], width=64, k=3, epochs=10, lr=3e-3, batch_size=128))
+    before = sae.diagnostics(toy)["normalized_mse"]
+    sae.fit(toy)
+    after = sae.diagnostics(toy)["normalized_mse"]
+    assert after < before
+    assert after < 0.35, f"SAE failed to fit toy data: nmse={after}"
+
+
+def test_decoder_columns_are_unit_norm(toy):
+    sae = SAE(SAEConfig(d_in=toy.shape[1], width=48, k=3, epochs=3, batch_size=128)).fit(toy)
+    norms = np.linalg.norm(sae.W_dec, axis=0)
+    assert np.allclose(norms, 1.0, atol=1e-4)
+
+
+def test_save_load_roundtrip(tmp_path, toy):
+    sae = SAE(SAEConfig(d_in=toy.shape[1], width=32, k=3, epochs=2, batch_size=128)).fit(toy)
+    path = sae.save(tmp_path / "sae.npz")
+    loaded = SAE.load(path)
+    assert np.allclose(sae.encode(toy[:20]), loaded.encode(toy[:20]))

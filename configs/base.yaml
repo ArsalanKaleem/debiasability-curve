@@ -1,0 +1,106 @@
+# ---------------------------------------------------------------------------
+# base.yaml - defaults for every experiment. Experiment configs override keys
+# by deep-merge; the CLI --set flag overrides everything.
+# Nothing in src/ may hard-code a value that appears here.
+# ---------------------------------------------------------------------------
+
+run:
+  seed: 0                    # global seed (python, numpy)
+  seeds: [0, 1, 2, 3, 4]     # probe seeds for confirmatory runs
+  out_csv: results/results.csv
+  log_dir: logs
+  tag: default               # appears in every results row
+
+paths:
+  data: data
+  cache: data/cache
+  saes: saes
+
+model:
+  name: EleutherAI/pythia-70m-deduped
+  layer: 3                   # canonical layer, fixed on Day 11 (0-indexed hidden_states-1)
+  layers_all: [0, 1, 2, 3, 4, 5]
+  hook_point: resid          # resid | mlp | attn  (Marks et al. use all three)
+  pooling: mean              # mean | last | max
+  max_len: 128
+  batch_size: 16
+  dtype: float32             # forward pass precision
+  cache_dtype: float16       # on-disk precision
+  device: cpu
+  threads: 4
+
+data:
+  dataset: synth             # synth | biasbios
+  rho: 1.0
+  rho_grid: [0.0, 0.25, 0.5, 0.75, 0.9, 0.95, 1.0]
+  n_train: 4000
+  n_val: 1000
+  n_test: 2000
+  n_cf: 2000                 # counterfactual twins (test split only)
+  synth:
+    n_templates: 24
+    n_filler: 6              # filler tokens per sentence
+    target_words_per_class: 12
+    spurious_words_per_class: 12
+    vocab_seed: 1234         # fixed so vocabularies are identical across rho
+  biasbios:
+    hf_name: LabHC/bias_in_bios
+    profession_pair: [professor, nurse]
+    spurious: gender
+    max_per_cell: 3000
+
+probe:
+  kind: logistic
+  C: 1.0                     # inverse regularisation; tuned on val when tune=true
+  tune: true
+  C_grid: [0.01, 0.1, 1.0, 10.0]
+  max_iter: 2000
+  standardize: true
+
+sae:
+  source: train              # train | load
+  arch: topk                 # topk | relu
+  width: 4096
+  k: 40                      # TopK sparsity
+  l1: 1e-3                   # only used when arch=relu
+  seed: 0
+  lr: 1.0e-3
+  batch_size: 256
+  epochs: 8
+  train_tokens: 400000       # number of cached activation vectors to train on
+  normalize_decoder: true
+  dead_latent_threshold: 1.0e-6
+  train_corpus_rho: null     # null = generic corpus; else rho of the SAE's own training data (E11)
+  load_path: null
+
+selection:
+  method: spurious_probe_attr   # spurious_probe_attr | biased_probe_attr | mi_spurious | random
+  k_grid: [1, 2, 5, 10, 20, 50, 100, 200]
+  k_features: 20                # used when a single budget is needed
+  attr_use_mean_act: true       # attribution = |w . d_i| * E[z_i]  (else just |w . d_i|)
+
+intervention:
+  mode: ablate               # ablate | attenuate | none
+  alpha: 1.0                 # 1.0 = full ablation; attenuate uses per-feature alpha
+  refit_head: true           # retrain probe on edited reps (false = frozen probe, SCR-style)
+  keep_sae_error: true       # edit as x - sum z_i d_i (keeps SAE reconstruction error)
+
+entanglement:
+  estimator: mi              # mi | pointbiserial
+  n_bins: 8                  # discretisation bins for continuous activations
+  min_activation_rate: 0.005 # ignore latents firing on fewer inputs than this
+  balanced_only: true        # ALWAYS estimate on balanced data (rho=0 split)
+  tau: 0.75                  # purity threshold for entanglement-aware trimming
+  band: [0.4, 0.75]          # ambiguous band -> attenuate instead of delete
+  attenuate_alpha: 0.5
+
+eval:
+  splits: [test_iid, counterfactual]
+  bootstrap: 2000
+  ci: 0.95
+  leakage_probe: true        # adversarially re-probe the spurious attribute
+  collateral: true
+
+stats:
+  paired_twins: true
+  noise_floor_runs: 10

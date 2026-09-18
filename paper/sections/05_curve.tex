@@ -1,0 +1,33 @@
+\section{The correlation--debiasability curve}
+\label{sec:curve}
+
+% THE central section. One figure, one table, three paragraphs.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.75\textwidth]{f1_rho_curve.png}
+  \caption{Recovered fraction of counterfactual accuracy as a function of the
+  training correlation $\rho$. Shaded band: the noise floor measured from null
+  interventions (Appendix C). \todo{caption with the actual numbers}}
+  \label{fig:curve}
+\end{figure}
+
+% Paragraph 1: what the curve does. Describe the shape in one sentence, then give
+% the numbers with CIs. Do NOT explain it yet.
+\todo{result}
+
+% Paragraph 2: the same measurement on real text (Bias in Bios). Agreement or
+% disagreement, stated plainly.
+\todo{real data}
+
+% Paragraph 3: the denominator caveat, with the raw accuracy gains alongside the
+% ratio. This is the methodological point the field needs; give it its own
+% paragraph rather than a footnote.
+\todo{why the normalised score misleads at low rho}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.7\textwidth]{f2_rho_k_surface.png}
+  \caption{Recovered fraction over $(\rho, k)$. \todo{caption}}
+  \label{fig:surface}
+\end{figure}

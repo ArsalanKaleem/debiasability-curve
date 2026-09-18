@@ -1,0 +1,9 @@
+# Data-preparation config for scripts/prepare_biasbios.py
+run: {tag: prepare_biasbios}
+data:
+  dataset: biasbios
+  rho_grid: [0.5, 0.75, 0.9, 0.95, 1.0]   # rho<0.5 impossible without dropping most data
+  n_train: 3000
+  n_val: 600
+  n_test: 1200
+  n_cf: 0                                  # real text has no twins; balanced test is the OOD set

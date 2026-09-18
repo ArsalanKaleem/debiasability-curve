@@ -1,0 +1,248 @@
+"""Sparse autoencoder, implemented in NumPy.
+
+Why NumPy and not torch: at d_model = 512 the SAE is a pair of matrix
+multiplies, BLAS handles it at full speed on CPU, and it removes the single
+most fragile dependency on a Windows machine. Torch is still needed for the
+transformer forward pass, but not for anything in this file.
+
+Model:
+    z = act(W_enc (x - b_dec) + b_enc)        [F]
+    x_hat = W_dec z + b_dec                   [d]
+with act = TopK (keep the k largest, zero the rest) or ReLU + L1 penalty.
+
+Decoder columns are unit-normalised when cfg.sae.normalize_decoder is true,
+which makes attribution scores and cosine geometry comparable across latents.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+
+import numpy as np
+
+from .config import REPO_ROOT, Config
+from .utils import LOG
+
+
+@dataclass
+class SAEConfig:
+    d_in: int = 512
+    width: int = 4096
+    arch: str = "topk"          # topk | relu
+    k: int = 40
+    l1: float = 1e-3
+    lr: float = 1e-3
+    batch_size: int = 256
+    epochs: int = 8
+    seed: int = 0
+    normalize_decoder: bool = True
+    train_corpus_rho: Optional[float] = None
+
+
+class SAE:
+    def __init__(self, cfg: SAEConfig):
+        self.cfg = cfg
+        rng = np.random.default_rng(cfg.seed)
+        scale = 1.0 / np.sqrt(cfg.d_in)
+        # Tied-ish init: encoder starts as the decoder transpose, standard practice.
+        W = rng.normal(0, scale, size=(cfg.d_in, cfg.width)).astype(np.float32)
+        W /= np.linalg.norm(W, axis=0, keepdims=True) + 1e-8
+        self.W_dec = W                                   # [d, F]
+        self.W_enc = W.T.copy()                          # [F, d]
+        self.b_enc = np.zeros(cfg.width, dtype=np.float32)
+        self.b_dec = np.zeros(cfg.d_in, dtype=np.float32)
+        self.history: list[dict] = []
+
+    # ---------------- forward ----------------
+    def pre_activation(self, x: np.ndarray) -> np.ndarray:
+        return (x - self.b_dec) @ self.W_enc.T + self.b_enc
+
+    def encode(self, x: np.ndarray) -> np.ndarray:
+        """x: [N, d] -> z: [N, F], non-negative and sparse."""
+        pre = self.pre_activation(np.asarray(x, dtype=np.float32))
+        if self.cfg.arch == "topk":
+            return _topk(pre, self.cfg.k)
+        return np.maximum(pre, 0.0)
+
+    def decode(self, z: np.ndarray) -> np.ndarray:
+        return z @ self.W_dec.T + self.b_dec
+
+    def reconstruct(self, x: np.ndarray) -> np.ndarray:
+        return self.decode(self.encode(x))
+
+    def error(self, x: np.ndarray) -> np.ndarray:
+        """The part of x the SAE does not explain (the 'dark matter' term)."""
+        return np.asarray(x, dtype=np.float32) - self.reconstruct(x)
+
+    # ---------------- training ----------------
+    def fit(self, X: np.ndarray, log_every: int = 200) -> "SAE":
+        cfg = self.cfg
+        X = np.asarray(X, dtype=np.float32)
+        rng = np.random.default_rng(cfg.seed)
+        self.b_dec = X.mean(axis=0).astype(np.float32)   # geometric median approximation
+
+        params = {"W_enc": self.W_enc, "b_enc": self.b_enc,
+                  "W_dec": self.W_dec, "b_dec": self.b_dec}
+        adam = {name: (np.zeros_like(p), np.zeros_like(p)) for name, p in params.items()}
+        step = 0
+        n = len(X)
+
+        for epoch in range(cfg.epochs):
+            order = rng.permutation(n)
+            epoch_loss, epoch_l0, batches = 0.0, 0.0, 0
+            for start in range(0, n - cfg.batch_size + 1, cfg.batch_size):
+                xb = X[order[start:start + cfg.batch_size]]
+                step += 1
+                grads, stats = self._grads(xb)
+                for name, grad in grads.items():
+                    p = params[name]
+                    m, v = adam[name]
+                    m *= 0.9
+                    m += 0.1 * grad
+                    v *= 0.999
+                    v += 0.001 * grad * grad
+                    m_hat = m / (1 - 0.9 ** step)
+                    v_hat = v / (1 - 0.999 ** step)
+                    p -= cfg.lr * m_hat / (np.sqrt(v_hat) + 1e-8)
+                if cfg.normalize_decoder:
+                    norms = np.linalg.norm(self.W_dec, axis=0, keepdims=True) + 1e-8
+                    self.W_dec /= norms
+                epoch_loss += stats["mse"]
+                epoch_l0 += stats["l0"]
+                batches += 1
+            rec = {"epoch": epoch, "mse": epoch_loss / max(batches, 1),
+                   "l0": epoch_l0 / max(batches, 1)}
+            self.history.append(rec)
+            LOG.info("  SAE epoch %d  mse=%.5f  l0=%.1f", epoch, rec["mse"], rec["l0"])
+        return self
+
+    def _grads(self, xb: np.ndarray) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
+        cfg = self.cfg
+        b = len(xb)
+        centred = xb - self.b_dec
+        pre = centred @ self.W_enc.T + self.b_enc
+        if cfg.arch == "topk":
+            z, mask = _topk(pre, cfg.k, return_mask=True)
+        else:
+            mask = (pre > 0).astype(np.float32)
+            z = pre * mask
+        x_hat = z @ self.W_dec.T + self.b_dec
+        resid = x_hat - xb                                   # [b, d]
+
+        d_out = (2.0 / b) * resid
+        g_W_dec = d_out.T @ z                                # [d, F]
+        g_b_dec = d_out.sum(axis=0)          # direct path through x_hat
+        g_z = d_out @ self.W_dec                             # [b, F]
+        if cfg.arch == "relu" and cfg.l1 > 0:
+            g_z = g_z + (cfg.l1 / b) * mask
+        g_pre = g_z * mask
+        g_W_enc = g_pre.T @ centred                          # [F, d]
+        g_b_enc = g_pre.sum(axis=0)
+        g_b_dec = g_b_dec - (g_pre @ self.W_enc).sum(axis=0)
+
+        stats = {"mse": float((resid ** 2).sum(axis=1).mean()),
+                 "l0": float((z > 0).sum(axis=1).mean())}
+        return ({"W_enc": g_W_enc, "b_enc": g_b_enc,
+                 "W_dec": g_W_dec, "b_dec": g_b_dec}, stats)
+
+    # ---------------- diagnostics ----------------
+    def diagnostics(self, X: np.ndarray) -> Dict[str, float]:
+        X = np.asarray(X, dtype=np.float32)
+        z = self.encode(X)
+        x_hat = self.decode(z)
+        resid = X - x_hat
+        var = float(((X - X.mean(axis=0)) ** 2).sum(axis=1).mean())
+        return {
+            "l0": float((z > 0).sum(axis=1).mean()),
+            "mse": float((resid ** 2).sum(axis=1).mean()),
+            "normalized_mse": float((resid ** 2).sum(axis=1).mean() / (var + 1e-9)),
+            "explained_variance": float(1.0 - (resid ** 2).sum() / (((X - X.mean(0)) ** 2).sum() + 1e-9)),
+            "dead_fraction": float((z.max(axis=0) <= 0).mean()),
+            "mean_cos_decoder": float(_mean_abs_cos(self.W_dec)),
+        }
+
+    # ---------------- persistence ----------------
+    def save(self, path: str | Path) -> Path:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, W_enc=self.W_enc, b_enc=self.b_enc,
+                            W_dec=self.W_dec, b_dec=self.b_dec)
+        path.with_suffix(".json").write_text(json.dumps(
+            {"cfg": asdict(self.cfg), "history": self.history}, indent=2))
+        return path
+
+    @classmethod
+    def load(cls, path: str | Path) -> "SAE":
+        path = Path(path)
+        npz = np.load(path if path.suffix == ".npz" else path.with_suffix(".npz"))
+        meta_path = path.with_suffix(".json")
+        meta = json.loads(meta_path.read_text()) if meta_path.exists() else {"cfg": {}}
+        cfg = SAEConfig(**{**asdict(SAEConfig()), **meta.get("cfg", {})})
+        sae = cls(cfg)
+        sae.W_enc, sae.b_enc = npz["W_enc"], npz["b_enc"]
+        sae.W_dec, sae.b_dec = npz["W_dec"], npz["b_dec"]
+        sae.history = meta.get("history", [])
+        return sae
+
+
+def _topk(pre: np.ndarray, k: int, return_mask: bool = False):
+    """Keep the k largest positive entries per row."""
+    k = min(k, pre.shape[1])
+    idx = np.argpartition(pre, -k, axis=1)[:, -k:]
+    mask = np.zeros_like(pre, dtype=np.float32)
+    np.put_along_axis(mask, idx, 1.0, axis=1)
+    mask *= (pre > 0)
+    z = pre * mask
+    return (z, mask) if return_mask else z
+
+
+def _mean_abs_cos(W: np.ndarray, sample: int = 512, seed: int = 0) -> float:
+    """Mean |cosine| between random pairs of decoder columns (redundancy proxy)."""
+    rng = np.random.default_rng(seed)
+    F = W.shape[1]
+    idx = rng.choice(F, size=min(sample, F), replace=False)
+    sub = W[:, idx]
+    sub = sub / (np.linalg.norm(sub, axis=0, keepdims=True) + 1e-8)
+    gram = sub.T @ sub
+    off = gram[~np.eye(len(idx), dtype=bool)]
+    return float(np.abs(off).mean())
+
+
+# --------------------------------------------------------------------------
+def sae_name(cfg: Config, seed: Optional[int] = None) -> str:
+    s = cfg.sae
+    seed = s["seed"] if seed is None else seed
+    corpus = "generic" if s.get("train_corpus_rho") is None else f"rho{int(s['train_corpus_rho']*100):03d}"
+    model_tag = cfg.model["name"].split("/")[-1]
+    return f"{model_tag}_L{cfg.model['layer']}_{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_s{seed}"
+
+
+def sae_path(cfg: Config, seed: Optional[int] = None) -> Path:
+    return REPO_ROOT / cfg.paths["saes"] / f"{sae_name(cfg, seed)}.npz"
+
+
+def get_sae(cfg: Config, X_train: Optional[np.ndarray] = None,
+            seed: Optional[int] = None, force_train: bool = False) -> SAE:
+    """Load a cached SAE, or train and cache one."""
+    path = sae_path(cfg, seed)
+    if path.exists() and not force_train:
+        LOG.info("loading SAE %s", path.name)
+        return SAE.load(path)
+    if cfg.sae["source"] == "load" and cfg.sae.get("load_path"):
+        return SAE.load(cfg.sae["load_path"])
+    if X_train is None:
+        raise ValueError(f"no SAE at {path} and no training data given")
+    scfg = SAEConfig(
+        d_in=X_train.shape[1], width=cfg.sae["width"], arch=cfg.sae["arch"],
+        k=cfg.sae["k"], l1=cfg.sae["l1"], lr=cfg.sae["lr"],
+        batch_size=cfg.sae["batch_size"], epochs=cfg.sae["epochs"],
+        seed=cfg.sae["seed"] if seed is None else seed,
+        normalize_decoder=cfg.sae["normalize_decoder"],
+        train_corpus_rho=cfg.sae.get("train_corpus_rho"),
+    )
+    LOG.info("training SAE %s on %d vectors", sae_name(cfg, seed), len(X_train))
+    sae = SAE(scfg).fit(X_train)
+    sae.save(path)
+    return sae

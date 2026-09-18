@@ -1,0 +1,13 @@
+# Second model for the architecture-dependence check (E16).
+# GPT-2 small: 12 layers, d_model 768, different tokenizer and training corpus.
+run: {tag: gpt2}
+model:
+  name: gpt2
+  layer: 6
+  layers_all: [0, 3, 6, 9, 11]
+  max_len: 128
+  batch_size: 8          # d_model 768 and 12 layers: smaller batches keep RAM flat
+sae:
+  width: 4096
+  k: 40
+  epochs: 6

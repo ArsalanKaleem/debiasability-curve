@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+data/cache/
+data/synth/
+data/biasbios/
+results/*.csv
+figures/*.png
+tables/*
+logs/*
+saes/
+!.gitkeep

@@ -1,0 +1,3 @@
+run: {tag: exp14_eat, seeds: [0, 1, 2]}
+intervention: {mode: attenuate, refit_head: true}
+entanglement: {tau: 0.75, band: [0.4, 0.75], attenuate_alpha: 0.5}

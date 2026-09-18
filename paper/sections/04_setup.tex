@@ -1,0 +1,30 @@
+\section{Experimental setup}
+
+\subsection{Datasets}
+% Synthetic: exact rho, disjoint template pools, counterfactual twins, the leakage
+% tests that run in tests/test_synth.py. Bias in Bios: profession pair, cell
+% subsampling to realise rho, deduplication, the held-out balanced pool.
+\todo{datasets; cite Appendix D for construction details}
+
+\subsection{Model and sparse autoencoders}
+% Pythia-70M, layer choice and its justification from the layer sweep, hook point.
+% SAE grid: widths, sparsities, seeds, training corpora. Say the SAEs are trained
+% here, not borrowed, and why that is necessary for Section 7.
+\todo{model and SAE setup; cite Appendix B}
+
+\subsection{Interventions and baselines}
+% Vanilla SHIFT; entanglement-aware trimming; LEACE; INLP; mean-difference;
+% neuron ablation; random latents. All at matched feature budget.
+\todo{methods table}
+
+\subsection{Metrics}
+% Counterfactual and worst-group accuracy, recovered fraction (with the caveat),
+% raw gain, residual leakage under adversarial re-probing, target retention,
+% purity and E(f), selection overlap, redundancy index.
+\todo{metrics}
+
+\subsection{Statistical protocol}
+% Seeds, bootstrap CIs, paired twin tests, the noise floor from the null
+% interventions, and the pre-registration date from docs/claims.md. State which
+% results are confirmatory and which are exploratory.
+\todo{statistics}

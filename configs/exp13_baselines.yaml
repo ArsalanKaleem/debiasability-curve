@@ -1,0 +1,4 @@
+run: {tag: exp13_baselines, seeds: [0, 1, 2]}
+baselines: [none, leace, inlp, meandiff, neuron_ablate, random_latents]
+inlp: {n_iters: 10}
+neuron_ablate: {k_features: 20}

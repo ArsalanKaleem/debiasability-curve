@@ -1,0 +1,13 @@
+# scripts/train_saes.py - the E10/E11 grid. Smallest configs first.
+run: {tag: sae_grid}
+sae:
+  source: train
+  arch: topk
+  epochs: 8
+  train_tokens: 400000
+grid:
+  width: [1024, 4096, 16384]
+  k: [20, 40, 80]
+  seed: [0, 1, 2]
+  train_corpus_rho: [null]        # E11 sets this to [0.0, 0.5, 1.0]
+  arch: [topk]

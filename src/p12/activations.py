@@ -1,0 +1,203 @@
+"""Forward passes and the activation cache.
+
+This is the only expensive operation in the project, so it happens once per
+(model, dataset, rho, split, layer) and is written to disk as float16.
+Everything downstream reads the cache.
+
+Memory discipline: one layer at a time, batches of `model.batch_size`, no
+gradients, and the model is freed as soon as extraction finishes.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from .config import REPO_ROOT, Config
+from .data import load_splits, rho_tag
+from .utils import LOG, set_threads
+
+
+def cache_path(cfg: Config, split: str, layer: int, rho: Optional[float] = None,
+               hook: Optional[str] = None) -> Path:
+    rho = cfg.data["rho"] if rho is None else rho
+    hook = hook or cfg.model.get("hook_point", "resid")
+    model_tag = cfg.model["name"].split("/")[-1]
+    root = REPO_ROOT / cfg.paths["cache"]
+    suffix = "" if hook == "resid" else f"_{hook}"      # keeps old resid filenames valid
+    return root / f"{cfg.data['dataset']}_{rho_tag(rho)}_{model_tag}_L{layer}{suffix}_{split}.npy"
+
+
+# ---------------------------------------------------------------------------
+# Hook points
+# ---------------------------------------------------------------------------
+def _blocks(model):
+    """Return the list of transformer blocks for the architectures we use.
+
+    Pythia/GPT-NeoX: model.layers          GPT-2: model.h
+    Wrapped variants (AutoModelForCausalLM) nest one level deeper.
+    """
+    for attr in ("layers", "h"):
+        if hasattr(model, attr):
+            return getattr(model, attr)
+    for parent in ("gpt_neox", "transformer", "model"):
+        if hasattr(model, parent):
+            return _blocks(getattr(model, parent))
+    raise AttributeError(f"cannot locate transformer blocks on {type(model).__name__}")
+
+
+def _submodule(block, hook: str):
+    names = {"mlp": ("mlp",),
+             "attn": ("attention", "attn", "self_attn")}[hook]
+    for name in names:
+        if hasattr(block, name):
+            return getattr(block, name)
+    raise AttributeError(f"block {type(block).__name__} has no {hook} submodule")
+
+
+def _capture(model, layer: int, hook: str):
+    """Register a forward hook and return (handle, store). store['out'] is filled per batch."""
+    store: Dict[str, "np.ndarray"] = {}
+    target = _submodule(_blocks(model)[layer], hook)
+
+    def fn(_module, _inputs, output):
+        tensor = output[0] if isinstance(output, tuple) else output
+        store["out"] = tensor.detach().numpy()
+
+    return target.register_forward_hook(fn), store
+
+
+def _pool(hidden: "np.ndarray", mask: "np.ndarray", how: str) -> np.ndarray:
+    """hidden: [B, T, D], mask: [B, T] -> [B, D]"""
+    if how == "mean":
+        denom = np.clip(mask.sum(axis=1, keepdims=True), 1, None)
+        return (hidden * mask[:, :, None]).sum(axis=1) / denom
+    if how == "last":
+        idx = np.clip(mask.sum(axis=1).astype(int) - 1, 0, hidden.shape[1] - 1)
+        return hidden[np.arange(hidden.shape[0]), idx]
+    if how == "max":
+        masked = np.where(mask[:, :, None] > 0, hidden, -np.inf)
+        return masked.max(axis=1)
+    raise ValueError(f"unknown pooling {how}")
+
+
+def extract(texts: List[str], cfg: Config, layer: int,
+            hook: Optional[str] = None) -> np.ndarray:
+    """Run the model and return pooled activations [N, d] as float16.
+
+    hook = 'resid' reads hidden_states (the residual stream after the block);
+    'mlp' and 'attn' read the corresponding submodule output via a forward hook.
+    Marks et al. build circuits over all three, so the option matters if you want
+    to claim your reproduction is faithful rather than residual-stream-only.
+    """
+    import torch
+    from transformers import AutoModel, AutoTokenizer
+
+    hook = hook or cfg.model.get("hook_point", "resid")
+    set_threads(cfg.model["threads"])
+    torch.set_grad_enabled(False)
+
+    name = cfg.model["name"]
+    tok = AutoTokenizer.from_pretrained(name)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32)
+    model.eval()
+
+    handle, store = (None, None)
+    if hook != "resid":
+        handle, store = _capture(model, layer, hook)
+
+    out: List[np.ndarray] = []
+    batch_size, max_len = cfg.model["batch_size"], cfg.model["max_len"]
+    for start in range(0, len(texts), batch_size):
+        chunk = [str(t) for t in texts[start:start + batch_size]]
+        enc = tok(chunk, padding=True, truncation=True, max_length=max_len,
+                  return_tensors="pt")
+        res = model(**enc, output_hidden_states=(hook == "resid"))
+        if hook == "resid":
+            # hidden_states[0] is the embedding output; layer i is hidden_states[i+1]
+            hidden = res.hidden_states[layer + 1].numpy()
+        else:
+            hidden = store["out"]
+        mask = enc["attention_mask"].numpy()
+        out.append(_pool(hidden, mask, cfg.model["pooling"]).astype(np.float16))
+        if (start // batch_size) % 20 == 0:
+            LOG.info("  extracted %d/%d", start, len(texts))
+    if handle is not None:
+        handle.remove()
+    del model
+    return np.concatenate(out, axis=0)
+
+
+def build_cache(cfg: Config, rho: Optional[float] = None,
+                layers: Optional[Iterable[int]] = None,
+                splits: Optional[Iterable[str]] = None,
+                overwrite: bool = False, hook: Optional[str] = None) -> Dict[str, Path]:
+    """Cache activations for one rho, one layer at a time."""
+    rho = cfg.data["rho"] if rho is None else rho
+    hook = hook or cfg.model.get("hook_point", "resid")
+    layers = list(layers) if layers is not None else [cfg.model["layer"]]
+    data = load_splits(cfg, rho)
+    split_names = list(splits) if splits is not None else list(data.keys())
+
+    written: Dict[str, Path] = {}
+    for layer in layers:
+        for name in split_names:
+            df = data.get(name)
+            if df is None or not len(df):
+                continue
+            path = cache_path(cfg, name, layer, rho, hook)
+            if path.exists() and not overwrite:
+                LOG.info("cache hit %s", path.name)
+                written[f"{layer}:{name}"] = path
+                continue
+            LOG.info("extracting %s layer %d hook=%s (%d rows)", name, layer, hook, len(df))
+            acts = extract(df["text"].tolist(), cfg, layer, hook=hook)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(path, acts)
+            written[f"{layer}:{name}"] = path
+    return written
+
+
+def load_acts(cfg: Config, split: str, layer: Optional[int] = None,
+              rho: Optional[float] = None, dtype=np.float32,
+              hook: Optional[str] = None) -> np.ndarray:
+    layer = cfg.model["layer"] if layer is None else layer
+    path = cache_path(cfg, split, layer, rho, hook)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path} missing. Run: python scripts/cache_activations.py --set data.rho={rho}"
+        )
+    return np.load(path).astype(dtype)
+
+
+def load_all(cfg: Config, layer: Optional[int] = None, rho: Optional[float] = None,
+             hook: Optional[str] = None) -> Dict[str, np.ndarray]:
+    """Every cached split for one (layer, rho, hook), as float32 in memory."""
+    layer = cfg.model["layer"] if layer is None else layer
+    out = {}
+    for split in ["train", "val", "test_iid", "balanced", "counterfactual"]:
+        path = cache_path(cfg, split, layer, rho, hook)
+        if path.exists():
+            out[split] = np.load(path).astype(np.float32)
+    return out
+
+
+def activation_pool(cfg: Config, rho: Optional[float] = None, layer: Optional[int] = None,
+                    max_rows: int = 400_000, hook: Optional[str] = None) -> np.ndarray:
+    """Concatenated train+val+test activations, used as SAE training data."""
+    parts = []
+    for split in ("train", "val", "test_iid"):
+        path = cache_path(cfg, split, layer or cfg.model["layer"], rho, hook)
+        if path.exists():
+            parts.append(np.load(path).astype(np.float32))
+    if not parts:
+        raise FileNotFoundError("no cached activations to train an SAE on")
+    pooled = np.concatenate(parts, axis=0)
+    if len(pooled) > max_rows:
+        idx = np.random.default_rng(0).choice(len(pooled), max_rows, replace=False)
+        pooled = pooled[idx]
+    return pooled

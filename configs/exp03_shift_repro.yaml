@@ -1,0 +1,4 @@
+run: {tag: exp03_shift_repro}
+data: {dataset: biasbios, rho: 1.0}
+selection: {method: spurious_probe_attr}
+intervention: {mode: ablate, refit_head: false}   # SCR-style frozen probe

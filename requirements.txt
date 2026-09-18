@@ -1,0 +1,17 @@
+# Core (needed for everything)
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.3
+scipy>=1.11
+pyyaml>=6.0
+matplotlib>=3.7
+tqdm>=4.66
+
+# Model forward passes only (Pythia-70M / GPT-2). CPU wheel:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+transformers>=4.40
+datasets>=2.18
+
+# Optional: faster parquet IO. Falls back to CSV if absent.
+pyarrow>=14.0
