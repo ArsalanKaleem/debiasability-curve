@@ -6,6 +6,8 @@
 
 run:
   seed: 0                    # global seed (python, numpy)
+  resample_train: true       # per-seed bootstrap of the training set - without it
+                             # the probe is deterministic and "seeds" give zero variance
   seeds: [0, 1, 2, 3, 4]     # probe seeds for confirmatory runs
   out_csv: results/results.csv
   log_dir: logs
@@ -32,7 +34,11 @@ model:
 data:
   dataset: synth             # synth | biasbios
   rho: 1.0
-  rho_grid: [0.0, 0.25, 0.5, 0.75, 0.9, 0.95, 1.0]
+  # rho = P(s = y). Correlation STRENGTH is |2*rho - 1|, so rho = 0 is a perfect
+  # inverted shortcut, not an absence of one, and rho < 0.5 merely mirrors
+  # rho > 0.5. The sweep therefore runs from independence (0.5) upward, with
+  # extra resolution near 1.0 where the transition actually happens.
+  rho_grid: [0.5, 0.7, 0.85, 0.925, 0.96, 0.98, 1.0]
   n_train: 4000
   n_val: 1000
   n_test: 2000
@@ -42,6 +48,7 @@ data:
     n_filler: 6              # filler tokens per sentence
     target_words_per_class: 12
     spurious_words_per_class: 12
+    target_dropout: 0.35       # fraction of examples where the target word is hidden
     vocab_seed: 1234         # fixed so vocabularies are identical across rho
   biasbios:
     hf_name: LabHC/bias_in_bios

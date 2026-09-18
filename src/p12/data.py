@@ -80,6 +80,7 @@ def build_synth(cfg: Config, rho: float) -> Dict[str, pd.DataFrame]:
         n_templates=d["synth"]["n_templates"],
         target_words_per_class=d["synth"]["target_words_per_class"],
         spurious_words_per_class=d["synth"]["spurious_words_per_class"],
+        target_dropout=d["synth"].get("target_dropout", 0.35),
     )
     splits = generate(scfg)
     stats = audit(splits)

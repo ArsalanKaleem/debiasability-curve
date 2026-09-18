@@ -34,8 +34,30 @@ class Baselines:
     skyline_probe: Optional[Probe] = None
 
 
+def resample_train(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.ndarray]],
+                   cfg, seed: int) -> tuple:
+    """Per-seed bootstrap of the training split.
+
+    Without this, "running 3 seeds" produces three identical numbers: the probe
+    is a deterministic convex optimisation, so random_state changes nothing. The
+    seed has to enter through the data. Bootstrapping the training set gives the
+    sampling variability the confidence intervals are supposed to describe, and
+    leaves every evaluation split untouched.
+    """
+    if not cfg.run.get("resample_train", False) or seed == 0:
+        return reps, labels          # seed 0 is always the unresampled reference
+    n = len(reps["train"])
+    idx = np.random.default_rng(seed).integers(0, n, n)
+    reps = dict(reps)
+    labels = dict(labels)
+    reps["train"] = reps["train"][idx]
+    labels["train"] = {k: v[idx] for k, v in labels["train"].items() if v is not None}
+    return reps, labels
+
+
 def fit_baselines(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.ndarray]],
                   cfg, seed: int = 0) -> Baselines:
+    reps, labels = resample_train(reps, labels, cfg, seed)
     base_probe = fit_probe(reps["train"], labels["train"]["y"], cfg=cfg, seed=seed,
                            X_val=reps.get("val"),
                            y_val=labels.get("val", {}).get("y"))
@@ -66,6 +88,7 @@ def evaluate_edit(reps_edit: Dict[str, np.ndarray],
                   refit_head: Optional[bool] = None) -> Dict[str, float]:
     """Metrics for one edited representation set."""
     refit = cfg.intervention["refit_head"] if refit_head is None else refit_head
+    reps_edit, labels = resample_train(reps_edit, labels, cfg, seed)
     if refit:
         probe = fit_probe(reps_edit["train"], labels["train"]["y"], cfg=cfg, seed=seed,
                           X_val=reps_edit.get("val"),

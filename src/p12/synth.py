@@ -39,6 +39,10 @@ FILLER = [
     "twice", "further", "instead", "barely", "often", "rather", "mostly",
 ]
 
+# Placeholders used when the target word is dropped: they carry no information
+# about y, so the label is only recoverable through the spurious channel.
+NEUTRAL = ["item", "entry", "record", "subject", "matter", "case", "unit", "topic"]
+
 TEMPLATES = [
     "{f0} report mentioned {t} {f1} near {s} {f2}",
     "after {s} {f0} the {t} was noted {f1}",
@@ -82,6 +86,13 @@ class SynthConfig:
     spurious_words_per_class: int = 12
     # Templates are partitioned so train and test never share surface forms.
     train_template_frac: float = 0.6
+    # Fraction of examples in which the TARGET word is replaced by a filler, so
+    # the target concept is unreadable from the text for that example. The
+    # spurious word is always present. This is what makes the shortcut *useful*:
+    # with target_dropout = 0 the model can read y directly in every example and
+    # has no reason to use s until the two are perfectly redundant, which is
+    # exactly the degenerate regime observed in the first real run.
+    target_dropout: float = 0.35
     vocabs: Dict[str, Dict[int, List[str]]] = field(default_factory=dict)
 
 
@@ -143,13 +154,16 @@ def _build(n: int, rho: float, templates: List[int], cfg: SynthConfig,
     rows = []
     for i in range(n):
         tmpl_id = int(rng.choice(templates))
-        t_word = str(rng.choice(target_vocab[int(y[i])]))
+        dropped = bool(rng.random() < cfg.target_dropout)
+        t_word = (str(rng.choice(NEUTRAL)) if dropped
+                  else str(rng.choice(target_vocab[int(y[i])])))
         s_word = str(rng.choice(spurious_vocab[int(s[i])]))
         text = _render(TEMPLATES[tmpl_id], t_word, s_word, rng)
         rows.append({
             "uid": f"{'cf' if twins else 'x'}{i}", "text": text,
             "y": int(y[i]), "s": int(s[i]),
             "template_id": tmpl_id, "t_word": t_word, "s_word": s_word,
+            "target_visible": not dropped,
             "twin_id": f"x{i}" if twins else None,
         })
     return pd.DataFrame(rows)
@@ -171,7 +185,8 @@ def make_counterfactual(test: pd.DataFrame, cfg: SynthConfig,
             "uid": f"cf_{row['uid']}", "text": rendered,
             "y": int(row["y"]), "s": flipped,
             "template_id": int(row["template_id"]), "t_word": row["t_word"],
-            "s_word": s_word, "twin_id": row["uid"],
+            "s_word": s_word, "target_visible": bool(row.get("target_visible", True)),
+            "twin_id": row["uid"],
         })
     return pd.DataFrame(rows)
 
@@ -203,8 +218,14 @@ def audit(splits: Dict[str, pd.DataFrame]) -> Dict[str, float]:
         if len(df) == 0:
             continue
         out[f"{name}_n"] = float(len(df))
-        out[f"{name}_rho"] = float((df["y"] == df["s"]).mean())
+        rho = float((df["y"] == df["s"]).mean())
+        out[f"{name}_rho"] = rho
+        # |2*rho - 1|: 0 = independent, 1 = perfectly (anti-)predictive.
+        # rho = 0 is NOT "no correlation" - it is a perfect inverted shortcut.
+        out[f"{name}_corr_strength"] = abs(2 * rho - 1)
         out[f"{name}_p_y1"] = float(df["y"].mean())
+        if "target_visible" in df:
+            out[f"{name}_target_visible"] = float(df["target_visible"].mean())
     train_t = set(splits["train"]["template_id"])
     test_t = set(splits["test_iid"]["template_id"])
     out["template_overlap"] = float(len(train_t & test_t))
