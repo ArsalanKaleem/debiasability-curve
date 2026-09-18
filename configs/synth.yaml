@@ -2,7 +2,6 @@
 run: {tag: make_synth}
 data:
   dataset: synth
-  rho_grid: [0.0, 0.25, 0.5, 0.75, 0.9, 0.95, 1.0]
   n_train: 4000
   n_val: 1000
   n_test: 2000
