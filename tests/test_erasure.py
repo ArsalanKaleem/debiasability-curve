@@ -79,3 +79,27 @@ def test_leace_beats_or_matches_meandiff_at_erasure():
     leace_acc = probe_accuracy(fit_leace(X, s)(X), s, fit_leace(X, s)(X), s)
     md_acc = probe_accuracy(fit_meandiff(X, s)(X), s, fit_meandiff(X, s)(X), s)
     assert leace_acc <= md_acc + 0.05
+
+
+def test_partial_direction_removal_does_not_reduce_decodability():
+    """Probes are scale-invariant: shrinking a direction is not erasing it.
+
+    This is the mechanism behind the headline result, so it is asserted rather
+    than assumed. Removing 90% of the discriminative direction must leave the
+    concept essentially as decodable as before.
+    """
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+    from exp21_partial_erasure import remove_fraction
+
+    X, y, s = _data(n=4000, d=32)
+    w = X[s == 1].mean(axis=0) - X[s == 0].mean(axis=0)
+
+    full = probe_accuracy(X, s, X, s)
+    at90 = probe_accuracy(remove_fraction(X, w, 0.9), s, remove_fraction(X, w, 0.9), s)
+    at100 = probe_accuracy(remove_fraction(X, w, 1.0), s, remove_fraction(X, w, 1.0), s)
+
+    assert at90 > full - 0.05, "90% removal should barely dent decodability"
+    assert at100 < 0.7, "full removal should erase"

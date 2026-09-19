@@ -172,6 +172,28 @@ def concept_geometry(w: np.ndarray, D: np.ndarray, k_grid: Sequence[int],
     return out
 
 
+def fisher_direction(X: np.ndarray, s: np.ndarray, shrinkage: float = 1e-2) -> np.ndarray:
+    """Sigma^{-1} (mu_1 - mu_0): the direction a linear probe actually uses.
+
+    A probe's weight vector is not the mean difference; it is the mean
+    difference corrected by the inverse covariance. The two differ substantially
+    in anisotropic activation space (measured cosine ~0.25 here), so "the
+    concept direction" is ambiguous and the choice matters for every geometric
+    statement.
+
+    Shrinkage toward the mean eigenvalue, for the same conditioning reason as in
+    erasure.fit_leace: d = 512 estimated from a few thousand rows.
+    """
+    X = np.asarray(X, dtype=np.float64)
+    s = np.asarray(s).astype(int)
+    delta = X[s == 1].mean(axis=0) - X[s == 0].mean(axis=0)
+    Xc = X - X.mean(axis=0)
+    cov = (Xc.T @ Xc) / max(len(X) - 1, 1)
+    mu_eig = float(np.trace(cov) / cov.shape[0])
+    cov = (1 - shrinkage) * cov + shrinkage * mu_eig * np.eye(cov.shape[0])
+    return unit(np.linalg.solve(cov, delta))
+
+
 def concept_directions(reps: Dict[str, np.ndarray],
                        labels: Dict[str, Dict[str, np.ndarray]],
                        cfg=None, seed: int = 0,
@@ -185,7 +207,6 @@ def concept_directions(reps: Dict[str, np.ndarray],
                destroy it, and its geometry says whether the dictionary treats
                the two concepts differently
     """
-    from .erasure import fit_leace
     from .probes import fit_probe
 
     X = np.asarray(reps[split], dtype=np.float64)
@@ -196,9 +217,14 @@ def concept_directions(reps: Dict[str, np.ndarray],
            "probe": unit(fit_probe(X, s, cfg=cfg, seed=seed).w),
            "target_meandiff": unit(X[y == 1].mean(axis=0) - X[y == 0].mean(axis=0))}
 
-    eraser = fit_leace(X, s)
-    # The erased direction is what the projector kills: I - P has rank 1 here.
-    killed = np.eye(X.shape[1]) - eraser.P
-    u, sv, _ = np.linalg.svd(killed)
-    out["leace"] = unit(u[:, 0]) if sv[0] > 1e-8 else out["meandiff"]
+    # RETRACTED: an earlier version took the top singular vector of (I - P) from
+    # the LEACE eraser and called it "the LEACE direction". LEACE's projector is
+    # OBLIQUE - the direction it removes along is not the direction it kills - so
+    # that vector erased nothing when removed (leakage 0.987 vs 0.375 for the
+    # eraser itself), and any geometry measured on it was meaningless.
+    #
+    # The defensible object is the Fisher/LDA direction Sigma^{-1} (mu_1 - mu_0),
+    # which is what a linear probe's weight vector is proportional to.
+    out["fisher"] = fisher_direction(X, s)
+    out["target_fisher"] = fisher_direction(X, y)
     return out

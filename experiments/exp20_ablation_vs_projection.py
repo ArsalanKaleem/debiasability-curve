@@ -86,6 +86,17 @@ def main():
                         f"{sel_name}_project": {
                             kk: project_out_atoms(v, D, atoms) for kk, v in reps.items()},
                     }
+                    # How much of the concept direction does this atom span
+                    # actually remove? This is the bridge to exp21's alpha sweep:
+                    # if the span captures a fraction f of w, the edit should
+                    # behave like alpha = f. Any mismatch means norm capture and
+                    # discriminative removal are not the same thing.
+                    A = np.asarray(D[:, np.asarray(list(atoms), dtype=int)], dtype=np.float64)
+                    Q, _ = np.linalg.qr(A)
+                    captured = float(np.linalg.norm(Q.T @ w_spurious))
+                    writer.write(metric="direction_fraction_removed", value=captured,
+                                 method=f"{sel_name}_span", k=int(k), **row)
+
                     for method, edited in edits.items():
                         m = evaluate_edit(edited, labels, cfg, base, seed=seed)
                         write_metric_dict(writer, m, method=method, k=int(k), **row)
