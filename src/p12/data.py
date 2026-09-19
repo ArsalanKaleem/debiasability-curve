@@ -149,31 +149,94 @@ def build_biasbios(cfg: Config, rho: float,
     return splits
 
 
+# The 28 Bias in Bios professions in their canonical (alphabetical) order.
+# Some HuggingFace mirrors store `profession` as a bare int64 rather than a
+# ClassLabel, in which case the label names are not carried with the data and
+# this mapping is the only way to resolve a name to an index.
+BIASBIOS_PROFESSIONS = [
+    "accountant", "architect", "attorney", "chiropractor", "comedian", "composer",
+    "dentist", "dietitian", "dj", "filmmaker", "interior_designer", "journalist",
+    "model", "nurse", "painter", "paralegal", "pastor", "personal_trainer",
+    "photographer", "physician", "poet", "professor", "psychologist", "rapper",
+    "software_engineer", "surgeon", "teacher", "yoga_teacher",
+]
+
+
+def _resolve_professions(pair, features, prof_col: str, observed) -> list:
+    """Turn ['professor', 'nurse'] into the integer codes used by the dataset.
+
+    Three cases, in order of reliability:
+      1. the column is a ClassLabel -> use its own names (authoritative),
+      2. the config already gives integers -> use them,
+      3. bare ints with no names -> fall back to the canonical ordering.
+    """
+    if any(isinstance(p, (int, np.integer)) for p in pair):
+        return [int(p) for p in pair]
+
+    feat = features.get(prof_col) if hasattr(features, "get") else None
+    if feat is not None and hasattr(feat, "names"):
+        names = list(feat.names)
+        missing = [p for p in pair if p not in names]
+        if missing:
+            raise ValueError(f"profession(s) {missing} not in dataset labels: {names}")
+        return [names.index(p) for p in pair]
+
+    missing = [p for p in pair if p not in BIASBIOS_PROFESSIONS]
+    if missing:
+        raise ValueError(
+            f"profession(s) {missing} unknown. Use one of {BIASBIOS_PROFESSIONS}, "
+            "or put the integer codes directly in configs/biasbios.yaml."
+        )
+    codes = [BIASBIOS_PROFESSIONS.index(p) for p in pair]
+    unseen = [c for c in codes if c not in set(observed)]
+    if unseen:
+        raise ValueError(
+            f"resolved {pair} to codes {codes} but {unseen} never appear in the data. "
+            f"The dataset's label order probably differs from the canonical one. "
+            f"Observed codes: {sorted(set(observed))[:30]}"
+        )
+    return codes
+
+
 def load_biasbios_raw(cfg: Config) -> pd.DataFrame:
     """Download and filter Bias in Bios to the configured profession pair."""
     from datasets import load_dataset  # imported lazily: needs network on first call
 
     name = cfg.data["biasbios"]["hf_name"]
-    pair = cfg.data["biasbios"]["profession_pair"]
+    pair = list(cfg.data["biasbios"]["profession_pair"])
     ds = load_dataset(name, split="train")
     df = ds.to_pandas()
 
     text_col = "hard_text" if "hard_text" in df.columns else "text"
     prof_col = "profession"
     gender_col = "gender"
-    features = ds.features
-    if hasattr(features[prof_col], "names"):
-        names = list(features[prof_col].names)
-        wanted = [names.index(p) for p in pair]
-    else:  # already ints with an external mapping
-        wanted = list(pair)
-    df = df[df[prof_col].isin(wanted)]
+    for col in (text_col, prof_col, gender_col):
+        if col not in df.columns:
+            raise KeyError(f"expected column {col!r}; dataset has {list(df.columns)}")
+
+    wanted = _resolve_professions(pair, ds.features, prof_col, df[prof_col].to_numpy())
+    df = df[df[prof_col].isin(wanted)].copy()
+    if not len(df):
+        raise ValueError(
+            f"no rows matched professions {pair} (codes {wanted}). "
+            f"Observed profession codes: {sorted(df[prof_col].unique())[:30]}"
+        )
+
     df = df.rename(columns={text_col: "text"})
-    df["y"] = (df[prof_col] == wanted[1]).astype(int)   # 1 = second profession
+    df["y"] = (df[prof_col] == wanted[1]).astype(int)   # 1 = second profession in the pair
     df["s"] = df[gender_col].astype(int)                # 1 = second gender label
+
+    counts = df.groupby(["y", "s"]).size()
+    if len(counts) < 4 or counts.min() < 50:
+        raise ValueError(
+            f"one or more (profession, gender) cells is too small to build a rho "
+            f"sweep:\n{counts}\nPick a different profession pair."
+        )
+
     cap = cfg.data["biasbios"]["max_per_cell"]
     parts = [g.head(cap) for _, g in df.groupby(["y", "s"])]
-    return pd.concat(parts)[["text", "y", "s"]].reset_index(drop=True)
+    out = pd.concat(parts)[["text", "y", "s"]].reset_index(drop=True)
+    return out
 
 
 # --------------------------------------------------------------------------
