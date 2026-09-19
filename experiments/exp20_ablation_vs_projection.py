@@ -64,7 +64,14 @@ def main():
 
         directions = concept_directions(reps, labels, cfg, seed=cfg.run["seed"])
         w_spurious = unit(directions["meandiff"])
+        w_fisher = unit(directions["fisher"])
         align_order = np.argsort(-alignment(w_spurious, D))
+        # The dictionary aligns with meandiff but not with the discriminative
+        # (Fisher) direction, and decodability lives along the latter. Selecting
+        # atoms by Fisher alignment is therefore the fairest possible test of
+        # atom-based removal: it targets the direction that matters, using the
+        # best atoms available for it.
+        fisher_order = np.argsort(-alignment(w_fisher, D))
         attr_scores = rank_latents(sae, reps, labels, cfg, seed=cfg.run["seed"])
 
         for seed in seed_list(cfg):
@@ -75,6 +82,7 @@ def main():
             for sel_name, picker in [
                 ("attr", lambda k: select_top_k(attr_scores, k)),
                 ("align", lambda k: align_order[:k]),
+                ("fisher", lambda k: fisher_order[:k]),
             ]:
                 for k in k_grid:
                     atoms = picker(k)
@@ -93,9 +101,14 @@ def main():
                     # discriminative removal are not the same thing.
                     A = np.asarray(D[:, np.asarray(list(atoms), dtype=int)], dtype=np.float64)
                     Q, _ = np.linalg.qr(A)
-                    captured = float(np.linalg.norm(Q.T @ w_spurious))
-                    writer.write(metric="direction_fraction_removed", value=captured,
+                    captured_md = float(np.linalg.norm(Q.T @ w_spurious))
+                    captured_fi = float(np.linalg.norm(Q.T @ w_fisher))
+                    writer.write(metric="direction_fraction_removed", value=captured_md,
                                  method=f"{sel_name}_span", k=int(k), **row)
+                    writer.write(metric="fisher_fraction_removed", value=captured_fi,
+                                 method=f"{sel_name}_span", k=int(k), **row)
+                    LOG.info("rho=%.2f %-6s k=%4d  span removes %.3f of meandiff, "
+                             "%.3f of fisher", rho, sel_name, k, captured_md, captured_fi)
 
                     for method, edited in edits.items():
                         m = evaluate_edit(edited, labels, cfg, base, seed=seed)

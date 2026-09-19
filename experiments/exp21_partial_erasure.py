@@ -60,21 +60,22 @@ def main():
         reps, labels, _ = prepare(cfg, rho)
         directions = concept_directions(reps, labels, cfg, seed=cfg.run["seed"])
 
-        # How different are the raw mean-shift and whitened directions? The SAE
-        # dictionary aligned with the first and not the second (E19), so if these
-        # are nearly orthogonal, "the concept direction" is ambiguous and the
-        # dictionary simply contains the wrong one.
-        cos_md_leace = float(abs(unit(directions["meandiff"]) @ unit(directions["leace"])))
+        # How different are the mean-shift and discriminative directions? The SAE
+        # dictionary aligns with the first (max cosine 0.509 vs null 0.165) and
+        # not the second (0.180, i.e. at the null). If these two directions are
+        # far apart, "the concept direction" is ambiguous and the dictionary
+        # simply represents the wrong one for the purpose of erasure.
+        cos_md_fisher = float(abs(unit(directions["meandiff"]) @ unit(directions["fisher"])))
         row0 = common_row(cfg, experiment="exp21_partial_erasure", rho=rho,
                           seed=cfg.run["seed"], split="balanced", method="geometry", k=0)
-        writer.write(metric="cos_meandiff_leace", value=cos_md_leace, **row0)
-        LOG.info("rho=%.2f  cos(meandiff, leace direction) = %.3f", rho, cos_md_leace)
+        writer.write(metric="cos_meandiff_fisher", value=cos_md_fisher, **row0)
+        LOG.info("rho=%.2f  cos(meandiff, fisher direction) = %.3f", rho, cos_md_fisher)
 
         for seed in seed_list(cfg):
             base = fit_baselines(reps, labels, cfg, seed=seed)
             row = common_row(cfg, experiment="exp21_partial_erasure", rho=rho,
                              seed=seed, split="all", n=len(reps["balanced"]))
-            for dname in ("meandiff", "leace", "target_meandiff"):
+            for dname in ("meandiff", "fisher", "target_meandiff", "target_fisher"):
                 w = directions[dname]
                 for alpha in alphas:
                     edited = {kk: remove_fraction(v, w, alpha) for kk, v in reps.items()}
