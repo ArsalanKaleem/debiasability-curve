@@ -41,3 +41,41 @@ def test_projector_is_idempotent():
     eraser = fit_leace(X, s)
     once, twice = eraser(X), eraser(eraser(X))
     assert np.allclose(once, twice, atol=1e-3)
+
+
+def test_leace_erases_under_anisotropic_covariance():
+    """Regression test for the transpose bug.
+
+    With an isotropic covariance the LEACE projector is nearly symmetric and the
+    bug is invisible. Real activations are strongly anisotropic and the concept
+    direction is not a principal axis - that is the case that must be tested.
+    """
+    rng = np.random.default_rng(0)
+    n, d = 2000, 64
+    y = rng.integers(0, 2, n)
+    s = rng.integers(0, 2, n)
+    A = rng.normal(size=(d, d))
+    L = np.linalg.cholesky(A @ A.T / d + np.eye(d) * 0.1)
+    X = (rng.normal(size=(n, d)) @ L.T).astype(np.float32)
+    v = rng.normal(size=d)
+    w = rng.normal(size=d)
+    X += 3.0 * s[:, None] * (v / np.linalg.norm(v)) + 3.0 * y[:, None] * (w / np.linalg.norm(w))
+
+    Xe = fit_leace(X, s)(X)
+    assert probe_accuracy(Xe, s, Xe, s) < 0.6, "LEACE failed to erase the concept"
+    assert probe_accuracy(Xe, y, Xe, y) > 0.85, "LEACE destroyed the target"
+
+
+def test_leace_beats_or_matches_meandiff_at_erasure():
+    """LEACE is optimal least-squares erasure; it must not lose to a mean shift."""
+    rng = np.random.default_rng(1)
+    n, d = 2000, 48
+    s = rng.integers(0, 2, n)
+    A = rng.normal(size=(d, d))
+    L = np.linalg.cholesky(A @ A.T / d + np.eye(d) * 0.1)
+    X = (rng.normal(size=(n, d)) @ L.T).astype(np.float32)
+    v = rng.normal(size=d)
+    X += 2.5 * s[:, None] * (v / np.linalg.norm(v))
+    leace_acc = probe_accuracy(fit_leace(X, s)(X), s, fit_leace(X, s)(X), s)
+    md_acc = probe_accuracy(fit_meandiff(X, s)(X), s, fit_meandiff(X, s)(X), s)
+    assert leace_acc <= md_acc + 0.05

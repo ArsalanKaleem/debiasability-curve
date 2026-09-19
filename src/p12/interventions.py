@@ -146,7 +146,7 @@ def single_latent_effects(reps: Dict[str, np.ndarray], sae: SAE, latents: Sequen
     decodability on balanced data. This licenses interventional claims only -
     not counterfactual ones. Keep the language in the paper precise.
     """
-    from .metrics import residual_leakage
+    from .metrics import residual_leakage, residual_leakage_logloss
     from .probes import fit_probe
 
     # The spurious probe is always fit and scored on DISJOINT halves of the
@@ -154,7 +154,7 @@ def single_latent_effects(reps: Dict[str, np.ndarray], sae: SAE, latents: Sequen
     # measurement and makes every effect look like exactly zero.
     base_probe = fit_probe(reps["train"], labels["train"]["y"], cfg=cfg, seed=seed)
     base_target = base_probe.accuracy(reps["balanced"], labels["balanced"]["y"])
-    base_spurious = residual_leakage(reps, labels, cfg, seed)
+    base_spurious = residual_leakage_logloss(reps, labels, cfg, seed)
 
     rows = []
     for latent in latents:
@@ -162,10 +162,12 @@ def single_latent_effects(reps: Dict[str, np.ndarray], sae: SAE, latents: Sequen
                   for k, v in reps.items() if k in ("train", "balanced")}
         probe = fit_probe(edited["train"], labels["train"]["y"], cfg=cfg, seed=seed)
         target_acc = probe.accuracy(edited["balanced"], labels["balanced"]["y"])
-        spurious_acc = residual_leakage(edited, labels, cfg, seed)
+        spurious_acc = residual_leakage_logloss(edited, labels, cfg, seed)
         rows.append({
             "latent": int(latent),
             "d_target": target_acc - base_target,
+            # NOTE: log-loss, so a POSITIVE d_spurious means less spurious
+            # information survives (the probe got worse). Opposite sign to d_target.
             "d_spurious": spurious_acc - base_spurious,
             "target_acc": target_acc, "spurious_acc": spurious_acc,
         })

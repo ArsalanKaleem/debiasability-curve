@@ -21,6 +21,7 @@ from typing import Dict, Optional, Sequence
 import numpy as np
 
 from .metrics import (accuracy_gain, evaluate_probe, recovered_fraction, residual_leakage,
+                      residual_leakage_logloss,
                       spurious_reliance, target_retention, twin_flip_rate)
 from .probes import Probe, fit_probe
 
@@ -65,6 +66,7 @@ def fit_baselines(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.nd
     base["spurious_reliance"] = spurious_reliance(base_probe, reps, labels)
     base["twin_flip_rate"] = twin_flip_rate(base_probe, reps, labels)
     base["residual_leakage"] = residual_leakage(reps, labels, cfg, seed)
+    base["residual_leakage_logloss"] = residual_leakage_logloss(reps, labels, cfg, seed)
     base["target_retention"] = target_retention(reps, labels, cfg, seed)
 
     # Skyline: same probe class, trained on balanced data (half held out).
@@ -102,6 +104,9 @@ def evaluate_edit(reps_edit: Dict[str, np.ndarray],
 
     if cfg.eval["leakage_probe"]:
         out["residual_leakage"] = residual_leakage(reps_edit, labels, cfg, seed)
+        # Accuracy saturates at 1.0 whenever the spurious attribute is easy;
+        # log-loss keeps resolving differences above that ceiling.
+        out["residual_leakage_logloss"] = residual_leakage_logloss(reps_edit, labels, cfg, seed)
     if cfg.eval["collateral"]:
         out["target_retention"] = target_retention(reps_edit, labels, cfg, seed)
         out["collateral"] = baselines.base.get("target_retention", np.nan) - out["target_retention"]

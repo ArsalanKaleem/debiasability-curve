@@ -70,6 +70,44 @@ def accuracy_gain(a_edit: float, a_base: float) -> float:
     return float(a_edit - a_base)
 
 
+def probe_logloss(X_tr, y_tr, X_te, y_te, cfg=None, seed: int = 0) -> float:
+    """Cross-entropy of a fresh probe. Unlike accuracy it does not saturate.
+
+    Why this exists: on the synthetic task the spurious attribute is perfectly
+    decodable, so leakage ACCURACY sits at 1.000 and every single-latent ablation
+    reads as exactly zero effect. Log-loss keeps moving after accuracy has hit
+    the ceiling, which is what makes per-latent causal effects measurable.
+    """
+    from sklearn.metrics import log_loss
+
+    from .probes import fit_probe
+
+    probe = fit_probe(X_tr, y_tr, cfg=cfg, seed=seed)
+    proba = probe.model.predict_proba(probe.transform(np.asarray(X_te, dtype=np.float32)))
+    return float(log_loss(np.asarray(y_te).astype(int), proba, labels=[0, 1]))
+
+
+def probe_auc(X_tr, y_tr, X_te, y_te, cfg=None, seed: int = 0) -> float:
+    """AUC of a fresh probe - the other non-saturating readout."""
+    from sklearn.metrics import roc_auc_score
+
+    from .probes import fit_probe
+
+    probe = fit_probe(X_tr, y_tr, cfg=cfg, seed=seed)
+    scores = probe.decision(np.asarray(X_te, dtype=np.float32))
+    return float(roc_auc_score(np.asarray(y_te).astype(int), scores))
+
+
+def residual_leakage_logloss(reps: Dict[str, np.ndarray],
+                             labels: Dict[str, Dict[str, np.ndarray]],
+                             cfg=None, seed: int = 0, split: str = "balanced") -> float:
+    """Leakage measured as cross-entropy. Higher = less spurious information left."""
+    X, s = reps[split], labels[split]["s"]
+    idx = np.random.default_rng(seed).permutation(len(X))
+    cut = len(X) // 2
+    return probe_logloss(X[idx[:cut]], s[idx[:cut]], X[idx[cut:]], s[idx[cut:]], cfg, seed)
+
+
 def residual_leakage(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.ndarray]],
                      cfg=None, seed: int = 0, fit_split: str = "balanced",
                      eval_split: Optional[str] = None) -> float:

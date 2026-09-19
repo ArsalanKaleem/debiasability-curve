@@ -26,7 +26,16 @@ from .probes import fit_probe
 
 @dataclass
 class LinearEraser:
-    """x_edit = (x - mu) @ P + mu"""
+    """x_edit = (x - mu) @ P + mu
+
+    CONVENTION: `P` is the ROW-vector application matrix, i.e. the transpose of
+    the usual column-vector projector. Orthogonal projectors (mean-difference,
+    INLP) are symmetric so the distinction is invisible there - but LEACE's
+    eraser is NOT symmetric, and applying it on the wrong side erases the wrong
+    subspace while still looking like a valid linear map. That bug left the
+    concept fully decodable (leakage 1.000) while the cruder mean-difference
+    baseline erased it to chance, which is what exposed it.
+    """
     P: np.ndarray
     mu: np.ndarray
     name: str = "eraser"
@@ -78,7 +87,8 @@ def fit_inlp(X: np.ndarray, s: np.ndarray, n_iters: int = 10, cfg=None,
     return LinearEraser(P=P, mu=mu, name="inlp", rank_removed=len(directions))
 
 
-def fit_leace(X: np.ndarray, s: np.ndarray, shrinkage: float = 1e-6) -> LinearEraser:
+def fit_leace(X: np.ndarray, s: np.ndarray, shrinkage: float = 1e-2,
+              rank_tol: float = 1e-6) -> LinearEraser:
     """Least-squares concept erasure, one-hot concept, closed form.
 
     Whiten, project out the whitened cross-covariance direction, unwhiten:
@@ -93,10 +103,22 @@ def fit_leace(X: np.ndarray, s: np.ndarray, shrinkage: float = 1e-6) -> LinearEr
     zc = (s - s.mean())[:, None]
 
     n, d = Xc.shape
-    cov = (Xc.T @ Xc) / max(n - 1, 1) + shrinkage * np.eye(d)
+    # Ledoit-Wolf style shrinkage toward a scaled identity. With d = 512 and
+    # n ~ 2000 the sample covariance is badly conditioned (and rank-deficient
+    # when n < d): its smallest eigenvalues are noise, and inverting them makes
+    # the whitening transform explode. The first version of this used shrinkage
+    # 1e-6, which produced an eraser that left the concept fully decodable -
+    # worse than a one-line mean-difference projection, which is impossible for
+    # a correct LEACE. Shrink toward the average eigenvalue instead, and drop
+    # directions below rank_tol entirely.
+    cov = (Xc.T @ Xc) / max(n - 1, 1)
+    mu_eig = float(np.trace(cov) / d)
+    cov = (1 - shrinkage) * cov + shrinkage * mu_eig * np.eye(d)
+
     evals, evecs = np.linalg.eigh(cov)
-    evals = np.clip(evals, 1e-12, None)
-    W = evecs @ np.diag(evals ** -0.5) @ evecs.T          # Sigma^{-1/2}
+    keep = evals > rank_tol * float(evals.max())
+    evals, evecs = evals[keep], evecs[:, keep]
+    W = evecs @ np.diag(evals ** -0.5) @ evecs.T          # Sigma^{-1/2} (pseudo)
     W_inv = evecs @ np.diag(evals ** 0.5) @ evecs.T       # Sigma^{+1/2}
 
     sigma_xz = (Xc.T @ zc) / max(n - 1, 1)                # [d, 1]
@@ -107,7 +129,17 @@ def fit_leace(X: np.ndarray, s: np.ndarray, shrinkage: float = 1e-6) -> LinearEr
                             name="leace", rank_removed=0)
     u = u / norm
     P_white = np.eye(d) - u @ u.T
-    P = (W_inv @ P_white @ W).astype(np.float32)
+    P_col = W_inv @ P_white @ W                  # column-vector projector
+    P = P_col.T.astype(np.float32)               # stored for row application
+
+    # Verify the guarantee numerically, applying the eraser EXACTLY as __call__
+    # does. Trusting the algebra is how the transpose bug survived.
+    residual = float(np.abs(((Xc @ P).T @ zc) / max(n - 1, 1)).max())
+    scale = float(np.abs((Xc.T @ zc) / max(n - 1, 1)).max()) + 1e-12
+    if residual / scale > 1e-3:
+        import warnings
+        warnings.warn(f"LEACE left {residual / scale:.1%} of the cross-covariance; "
+                      "the concept may still be linearly decodable")
     return LinearEraser(P=P, mu=mu.astype(np.float32), name="leace", rank_removed=1)
 
 
