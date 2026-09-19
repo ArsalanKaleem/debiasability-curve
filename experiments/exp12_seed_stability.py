@@ -39,8 +39,11 @@ def main():
                                    seed=cfg.run["seed"])
             metrics = evaluate_edit(result.reps_edit, labels, cfg, base, seed=cfg.run["seed"])
             selections[sae_seed] = result.latents
-            recoveries[sae_seed] = metrics.get("recovered_primary", np.nan)
-            writer.write(metric="recovered_primary", value=recoveries[sae_seed],
+            # Use the RAW gain, not the ratio: the ratio is undefined wherever the
+            # skyline barely beats the baseline, which made the seed spread NaN
+            # at exactly the low-rho levels we wanted to compare.
+            recoveries[sae_seed] = metrics.get("gain_primary", np.nan)
+            writer.write(metric="gain_primary", value=recoveries[sae_seed],
                          method="shift", k=k, seed=sae_seed, sae_seed=sae_seed,
                          **{kk: vv for kk, vv in row.items() if kk != "sae_seed"})
 
@@ -49,9 +52,9 @@ def main():
         spread = float(np.nanstd(list(recoveries.values())))
         writer.write(metric="selection_overlap_mean", value=float(np.mean(overlaps)),
                      method="shift", k=k, seed=-1, **row)
-        writer.write(metric="recovered_std_across_sae_seeds", value=spread,
+        writer.write(metric="gain_std_across_sae_seeds", value=spread,
                      method="shift", k=k, seed=-1, **row)
-        LOG.info("rho=%.2f  mean Jaccard overlap=%.3f  recovered spread=%.3f",
+        LOG.info("rho=%.2f  mean Jaccard overlap=%.3f  accuracy-gain spread=%.3f",
                  rho, float(np.mean(overlaps)), spread)
 
 

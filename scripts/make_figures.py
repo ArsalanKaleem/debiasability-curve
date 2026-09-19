@@ -338,6 +338,40 @@ def fig_prediction():
     plt.close(fig)
 
 
+def fig_concept_geometry(df):
+    """F13: how much of the concept direction the top-k atoms actually span."""
+    sub = df[(df.experiment == "exp19_concept_geometry")]
+    if sub.empty:
+        return LOG.warning("F13 skipped: run exp19_concept_geometry.py")
+    rows = []
+    for _, r in sub.iterrows():
+        name = str(r["metric"])
+        if "_residual_k" not in name:
+            continue
+        concept, k = name.split("_residual_k")
+        rows.append({"concept": concept.replace("_null", " (null)"),
+                     "k": int(k), "residual": r["value"]})
+    if not rows:
+        return LOG.warning("F13 skipped: no residual rows")
+    tab = pd.DataFrame(rows).groupby(["concept", "k"])["residual"].mean().reset_index()
+
+    fig, ax = plt.subplots(figsize=(6.5, 4))
+    for concept, grp in tab.groupby("concept"):
+        grp = grp.sort_values("k")
+        style = "--" if "null" in concept else "-"
+        ax.plot(grp["k"], grp["residual"], style, marker="o", label=concept)
+    ax.set_xscale("log")
+    ax.set_ylim(0, 1.05)
+    ax.set_xlabel("dictionary atoms available to the intervention (k)")
+    ax.set_ylabel("fraction of the concept direction remaining")
+    ax.set_title("Is the concept sparse in the SAE dictionary?")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(FIGDIR / "f13_concept_geometry.png", dpi=300)
+    plt.close(fig)
+    save_table(tab, "t_concept_geometry.csv")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", default="results/results.csv")
@@ -362,6 +396,7 @@ def main():
         fig_ablation_modes(df)
         fig_second_model(df)
         fig_prediction()
+        fig_concept_geometry(df)
     LOG.info("figures written to %s", FIGDIR)
 
 

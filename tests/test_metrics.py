@@ -60,3 +60,27 @@ def test_utils_import_and_ram_report_without_resource_module(monkeypatch):
 
     with utils.timer("no-resource"):     # logging path must survive NaN
         pass
+
+
+def test_concept_geometry_separates_sparse_from_smeared_directions():
+    """A concept that IS a dictionary atom needs one atom; a random direction
+    in an overcomplete dictionary needs many. The measurement must distinguish
+    these, or it cannot support the claim that trimming fails geometrically.
+    """
+    import numpy as np
+
+    from p12.geometry import atoms_for, k_term_residual
+
+    rng = np.random.default_rng(0)
+    d, F = 128, 1024
+    D = rng.normal(size=(d, F))
+    D /= np.linalg.norm(D, axis=0, keepdims=True)
+
+    sparse = D[:, 11].copy()
+    assert atoms_for(sparse, D, 0.99) == 1
+    assert k_term_residual(sparse, D, 1) < 1e-6
+
+    smeared = rng.normal(size=d)
+    assert atoms_for(smeared, D, 0.9) > 20
+    assert k_term_residual(smeared, D, 5) > 0.8      # barely dented by a few atoms
+    assert k_term_residual(smeared, D, 5) >= k_term_residual(smeared, D, 50)

@@ -138,3 +138,29 @@ def test_primary_metric_falls_back_when_no_twins(world):
                             {k: v for k, v in labels.items() if k != "counterfactual"},
                             cfg, base)
     assert np.isfinite(metrics["primary_acc"]), "primary outcome is NaN without twins"
+
+
+def test_projection_removes_more_than_ablation_for_the_same_atoms(world):
+    """Projection removes the atoms' span unconditionally; ablation only removes
+    the activation-weighted part. The projected representation must therefore
+    lose at least as much of that subspace.
+    """
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+    from exp20_ablation_vs_projection import project_out_atoms
+
+    cfg, reps, labels, sae = world
+    atoms = np.arange(10)
+    X = reps["balanced"]
+    projected = project_out_atoms(X, sae.W_dec, atoms)
+    ablated = __import__("p12.interventions", fromlist=["ablate_latents"]).ablate_latents(
+        X, sae, atoms, 1.0, True)
+
+    Q, _ = np.linalg.qr(sae.W_dec[:, atoms].astype(np.float64))
+    energy = lambda A: float(np.linalg.norm(np.asarray(A, dtype=np.float64) @ Q))
+    scale = energy(X)
+    # Tolerance is relative: the projection is exact up to float32 round-trip.
+    assert energy(projected) / scale < 1e-5, "projection left energy in the removed span"
+    assert energy(ablated) > 100 * energy(projected), "ablation should remove far less"
