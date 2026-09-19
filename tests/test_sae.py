@@ -44,3 +44,34 @@ def test_save_load_roundtrip(tmp_path, toy):
     path = sae.save(tmp_path / "sae.npz")
     loaded = SAE.load(path)
     assert np.allclose(sae.encode(toy[:20]), loaded.encode(toy[:20]))
+
+
+def test_sae_name_distinguishes_every_dictionary_changing_field():
+    """Regression test: a dictionary trained on one dataset must never be
+    silently reused for another.
+
+    The Bias in Bios run loaded the synthetic-trained SAE because the filename
+    omitted the dataset, which made 'SHIFT does nothing on real text' an
+    artefact of the wrong dictionary rather than a finding.
+    """
+    from p12.config import load_config
+    from p12.sae import sae_name
+
+    base = load_config()
+    names = set()
+    for field, value in [
+        ("data.dataset", "biasbios"),
+        ("model.layer", 5),
+        ("model.hook_point", "mlp"),
+        ("sae.width", 1024),
+        ("sae.k", 20),
+        ("sae.arch", "relu"),
+        ("sae.train_corpus_rho", 1.0),
+        ("sae.seed", 3),
+    ]:
+        cfg = load_config()
+        cfg.set_path(field, value)
+        name = sae_name(cfg)
+        assert name != sae_name(base), f"{field} does not change the SAE filename"
+        names.add(name)
+    assert len(names) == 8, "two different configurations share a filename"

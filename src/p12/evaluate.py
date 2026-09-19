@@ -56,6 +56,21 @@ def resample_train(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.n
     return reps, labels
 
 
+def primary_key(cfg, reps: Dict[str, np.ndarray]) -> str:
+    """Name of the metric that counts as the OOD outcome for this dataset.
+
+    Synthetic data has counterfactual twins, so cf_acc is the sharpest test.
+    Bias in Bios has none - flipping the gender of a real biography is not
+    something we can do faithfully - so the balanced split is the OOD set.
+    Hardcoding cf_acc made every Bias in Bios number NaN.
+    """
+    choice = cfg.eval.get("primary", "auto")
+    if choice != "auto":
+        return choice
+    cf = reps.get("counterfactual")
+    return "cf_acc" if cf is not None and len(cf) else "balanced_acc"
+
+
 def fit_baselines(reps: Dict[str, np.ndarray], labels: Dict[str, Dict[str, np.ndarray]],
                   cfg, seed: int = 0) -> Baselines:
     reps, labels = resample_train(reps, labels, cfg, seed)
@@ -111,13 +126,21 @@ def evaluate_edit(reps_edit: Dict[str, np.ndarray],
         out["target_retention"] = target_retention(reps_edit, labels, cfg, seed)
         out["collateral"] = baselines.base.get("target_retention", np.nan) - out["target_retention"]
 
-    # Recovered fraction on both the counterfactual and balanced outcomes.
+    # Recovered fraction on both outcomes, plus aliases for whichever one is
+    # primary for this dataset, so experiments and figures never have to know.
     for key in ("cf_acc", "balanced_acc"):
         if key in out and key in baselines.base and key in baselines.skyline:
             out[f"recovered_{key}"] = recovered_fraction(
                 out[key], baselines.base[key], baselines.skyline[key])
             out[f"gain_{key}"] = accuracy_gain(out[key], baselines.base[key])
             out[f"skyline_gap_{key}"] = baselines.skyline[key] - baselines.base[key]
+
+    key = primary_key(cfg, reps_edit)
+    if key in out:
+        out["primary_acc"] = out[key]
+        out["recovered_primary"] = out.get(f"recovered_{key}", float("nan"))
+        out["gain_primary"] = out.get(f"gain_{key}", float("nan"))
+        out["primary_metric_is"] = float(key == "cf_acc")   # 1 = cf, 0 = balanced
     return out
 
 

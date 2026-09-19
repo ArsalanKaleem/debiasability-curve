@@ -103,6 +103,10 @@ entanglement:
   attenuate_alpha: 0.5
 
 eval:
+  # Which accuracy is THE outcome. "auto" uses counterfactual twins when they
+  # exist (synthetic) and the balanced split otherwise (Bias in Bios), so the
+  # same experiment code reports a defined primary metric on both datasets.
+  primary: auto              # auto | cf_acc | balanced_acc
   splits: [test_iid, counterfactual]
   bootstrap: 2000
   ci: 0.95

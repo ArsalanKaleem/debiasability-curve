@@ -31,9 +31,9 @@ def main():
                                 if isinstance(v, float)})
                 k = int(result.info["k"])
                 write_metric_dict(writer, metrics, method="shift", k=k, **row)
-                LOG.info("rho=%.2f seed=%d k=%3d  cf=%.3f rec=%.2f leak=%.3f purity=%.2f",
-                         rho, seed, k, metrics.get("cf_acc", float("nan")),
-                         metrics.get("recovered_cf_acc", float("nan")),
+                LOG.info("rho=%.2f seed=%d k=%3d  ood=%.3f rec=%.2f leak=%.3f purity=%.2f",
+                         rho, seed, k, metrics.get("primary_acc", float("nan")),
+                         metrics.get("recovered_primary", float("nan")),
                          metrics.get("residual_leakage", float("nan")),
                          result.info.get("set_purity", float("nan")))
 

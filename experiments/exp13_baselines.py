@@ -48,9 +48,9 @@ def main():
                     raise ValueError(method)
                 metrics = evaluate_edit(edited, labels, cfg, base, seed=seed)
                 write_metric_dict(writer, metrics, method=method, k=k, **row)
-                LOG.info("rho=%.2f seed=%d %-14s cf=%.3f rec=%+.2f leak=%.3f ret=%.3f",
-                         rho, seed, method, metrics.get("cf_acc", float("nan")),
-                         metrics.get("recovered_cf_acc", float("nan")),
+                LOG.info("rho=%.2f seed=%d %-14s ood=%.3f rec=%+.2f leak=%.3f ret=%.3f",
+                         rho, seed, method, metrics.get("primary_acc", float("nan")),
+                         metrics.get("recovered_primary", float("nan")),
                          metrics.get("residual_leakage", float("nan")),
                          metrics.get("target_retention", float("nan")))
 

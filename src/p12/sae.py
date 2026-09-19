@@ -230,13 +230,26 @@ def training_corpus_rho(cfg: Config) -> float:
 
 
 def sae_name(cfg: Config, seed: Optional[int] = None) -> str:
+    """Filename encoding EVERY property that changes the dictionary.
+
+    The dataset belongs here. Without it, a dictionary trained on the synthetic
+    templates was silently reused for Bias in Bios: the cache key matched, no
+    training was triggered, and SHIFT appeared to do nothing on real text
+    because the latents it selected had been fit on entirely different
+    activations. Any field omitted from this name is a confound waiting to
+    happen.
+    """
     s = cfg.sae
     seed = s["seed"] if seed is None else seed
+    dataset = cfg.data["dataset"]
     # The corpus is always named, never implicit: an SAE trained on rho=0.5 data
     # and one trained on rho=1.0 data must never share a filename.
     corpus = f"corpus{int(round(training_corpus_rho(cfg) * 100)):03d}"
     model_tag = cfg.model["name"].split("/")[-1]
-    return f"{model_tag}_L{cfg.model['layer']}_{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_s{seed}"
+    hook = cfg.model.get("hook_point", "resid")
+    hook_tag = "" if hook == "resid" else f"_{hook}"
+    return (f"{dataset}_{model_tag}_L{cfg.model['layer']}{hook_tag}_"
+            f"{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_s{seed}")
 
 
 def sae_path(cfg: Config, seed: Optional[int] = None) -> Path:

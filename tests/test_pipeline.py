@@ -117,3 +117,24 @@ def test_keeping_the_sae_error_matters(world):
     keep = ablate_latents(reps["balanced"], sae, latents, 1.0, keep_error=True)
     drop = ablate_latents(reps["balanced"], sae, latents, 1.0, keep_error=False)
     assert not np.allclose(keep, drop, atol=1e-4)
+
+
+def test_primary_metric_falls_back_when_no_twins(world):
+    """Bias in Bios has no counterfactual split; the primary outcome must still resolve.
+
+    Regression test: hardcoding cf_acc made every real-data number NaN, and the
+    NaN propagated silently into the noise floor.
+    """
+    from p12.evaluate import primary_key
+
+    cfg, reps, labels, _ = world
+    assert primary_key(cfg, reps) == "cf_acc"
+
+    no_twins = {k: v for k, v in reps.items() if k != "counterfactual"}
+    assert primary_key(cfg, no_twins) == "balanced_acc"
+
+    base = fit_baselines(no_twins, {k: v for k, v in labels.items() if k != "counterfactual"}, cfg)
+    metrics = evaluate_edit(no_twins,
+                            {k: v for k, v in labels.items() if k != "counterfactual"},
+                            cfg, base)
+    assert np.isfinite(metrics["primary_acc"]), "primary outcome is NaN without twins"

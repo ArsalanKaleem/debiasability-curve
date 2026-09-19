@@ -39,8 +39,8 @@ def main():
                                    seed=cfg.run["seed"])
             metrics = evaluate_edit(result.reps_edit, labels, cfg, base, seed=cfg.run["seed"])
             selections[sae_seed] = result.latents
-            recoveries[sae_seed] = metrics.get("recovered_cf_acc", np.nan)
-            writer.write(metric="recovered_cf_acc", value=recoveries[sae_seed],
+            recoveries[sae_seed] = metrics.get("recovered_primary", np.nan)
+            writer.write(metric="recovered_primary", value=recoveries[sae_seed],
                          method="shift", k=k, seed=sae_seed, sae_seed=sae_seed,
                          **{kk: vv for kk, vv in row.items() if kk != "sae_seed"})
 

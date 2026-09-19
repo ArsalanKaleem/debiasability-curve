@@ -1,5 +1,14 @@
 # Data-preparation config for scripts/prepare_biasbios.py
+#
+# NOTE: rho_grid deliberately lives ONLY in configs/base.yaml. Pinning it here
+# too let prepare_biasbios.py build one set of rho directories while
+# cache_activations.py looked for another, which fails several steps later with
+# a confusing "No data in .../rho_070".
 run: {tag: prepare_biasbios}
 data:
-  biasbios:
-    profession_pair: [21, 13]                              # real text has no twins; balanced test is the OOD set
+  dataset: biasbios
+  n_train: 3000
+  n_val: 600
+  n_test: 1200
+  n_cf: 0        # real biographies have no counterfactual twins;
+                 # the balanced split is the OOD set (see eval.primary)

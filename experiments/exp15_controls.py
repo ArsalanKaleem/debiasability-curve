@@ -44,8 +44,8 @@ def main():
                 metrics = evaluate_edit(edited, labels, cfg, base, seed=seed)
                 write_metric_dict(writer, metrics, method=name, k=k, seed=seed, **row)
                 if name in ("refit_only", "random_latents"):
-                    null_values.append(metrics.get("recovered_cf_acc", np.nan))
-                    null_gains.append(metrics.get("gain_cf_acc", np.nan))
+                    null_values.append(metrics.get("recovered_primary", np.nan))
+                    null_gains.append(metrics.get("gain_primary", np.nan))
 
         # Two floors. The ratio-based one is NaN wherever the skyline barely beats
         # the baseline (low rho), which is exactly where you still need a floor -

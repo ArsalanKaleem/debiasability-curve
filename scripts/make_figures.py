@@ -47,12 +47,18 @@ def fig_rho_curve(df):
     that reason - the field's standard score cannot draw the low-rho half of its
     own curve.
     """
-    gain = _pick(df, "exp04_rho_surface", "gain_cf_acc")
-    ratio = _pick(df, "exp04_rho_surface", "recovered_cf_acc")
+    gain = _pick(df, "exp04_rho_surface", "gain_primary")
+    if gain.empty:
+        gain = _pick(df, "exp04_rho_surface", "gain_cf_acc")
+    ratio = _pick(df, "exp04_rho_surface", "recovered_primary")
+    if ratio.empty:
+        ratio = _pick(df, "exp04_rho_surface", "recovered_cf_acc")
     if gain.empty and ratio.empty:
         return LOG.warning("F1 skipped: no exp04 rows")
 
     floor_gain = _pick(df, "exp15_controls", "noise_gain_min_detectable")
+    if not gain.empty and "dataset" in gain.columns and gain["dataset"].nunique() > 1:
+        LOG.warning("F1 mixes datasets; filter results/results.csv by dataset first")
     floor_ratio = _pick(df, "exp15_controls", "noise_min_detectable")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
@@ -110,7 +116,9 @@ def fig_rho_k_heatmap(df):
 
 def fig_methods(df):
     """F3: all methods at matched budget, per rho."""
-    sub = _pick(df, "exp13_baselines", "cf_acc")
+    sub = _pick(df, "exp13_baselines", "primary_acc")
+    if sub.empty:
+        sub = _pick(df, "exp13_baselines", "cf_acc")
     if sub.empty:
         return LOG.warning("F3 skipped")
     agg = aggregate_seeds(sub, ["rho", "method"])
