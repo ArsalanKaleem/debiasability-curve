@@ -2,7 +2,7 @@
 
 This is the only expensive operation in the project, so it happens once per
 (model, dataset, rho, split, layer) and is written to disk as float16.
-Everything downstream reads the cache.
+Everything downstream .
 
 Memory discipline: one layer at a time, batches of `model.batch_size`, no
 gradients, and the model is freed as soon as extraction finishes.
