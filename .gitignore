@@ -10,3 +10,15 @@ tables/*
 logs/*
 saes/
 !.gitkeep
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+paper/

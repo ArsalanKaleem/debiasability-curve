@@ -1,0 +1,17 @@
+Project 12 write-up package
+
+git commit: c585a58dd85c6be2169e1dae883c7e45211e8de6
+result rows: 109894
+
+  exp04_rho_surface: 30198 rows, datasets=['biasbios', 'synth']
+  exp06_purity: 658 rows, datasets=['biasbios', 'synth']
+  exp07_single_ablation: 1148 rows, datasets=['synth']
+  exp08_redundancy: 189 rows, datasets=['biasbios', 'synth']
+  exp12_seed_stability: 105 rows, datasets=['biasbios']
+  exp13_baselines: 13662 rows, datasets=['biasbios', 'synth']
+  exp15_controls: 24462 rows, datasets=['biasbios', 'synth']
+  exp18_prediction: 20 rows, datasets=['synth']
+  exp19_concept_geometry: 3822 rows, datasets=['biasbios', 'synth']
+  exp20_ablation_vs_projection: 19754 rows, datasets=['biasbios', 'synth']
+  exp21_partial_erasure: 14196 rows, datasets=['biasbios', 'synth']
+  exp22_erasure_capacity: 1680 rows, datasets=['biasbios', 'synth']
