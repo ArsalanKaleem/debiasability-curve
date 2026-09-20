@@ -248,8 +248,11 @@ def sae_name(cfg: Config, seed: Optional[int] = None) -> str:
     model_tag = cfg.model["name"].split("/")[-1]
     hook = cfg.model.get("hook_point", "resid")
     hook_tag = "" if hook == "resid" else f"_{hook}"
+    # Pooled-trained and token-trained dictionaries are different objects and
+    # must never share a filename (see the dataset-collision incident).
+    pool_tag = "tok" if cfg.sae.get("train_on_tokens", True) else "pool"
     return (f"{dataset}_{model_tag}_L{cfg.model['layer']}{hook_tag}_"
-            f"{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_s{seed}")
+            f"{s['arch']}_w{s['width']}_k{s['k']}_{corpus}_{pool_tag}_s{seed}")
 
 
 def sae_path(cfg: Config, seed: Optional[int] = None) -> Path:
@@ -268,9 +271,26 @@ def get_sae_for_run(cfg: Config, seed: Optional[int] = None) -> "SAE":
     if path.exists():
         LOG.info("loading SAE %s", path.name)
         return SAE.load(path)
+    from .activations import token_cache_path
+
     corpus_rho = training_corpus_rho(cfg)
-    LOG.info("no cached SAE; training on the rho=%.2f reference corpus", corpus_rho)
-    pool = activation_pool(cfg, rho=corpus_rho, max_rows=cfg.sae["train_tokens"])
+    # Prefer the token-level pool when it has been cached: one pooled vector per
+    # document gives roughly one training example per latent, which is not
+    # enough to fit a dictionary. Token-level activations come from the same
+    # forward passes and give ~50x more.
+    tok_path = token_cache_path(cfg, cfg.model["layer"], corpus_rho)
+    if cfg.sae.get("train_on_tokens", True) and tok_path.exists():
+        pool = np.load(tok_path).astype(np.float32)
+        if len(pool) > cfg.sae["train_tokens"]:
+            idx = np.random.default_rng(0).choice(len(pool), cfg.sae["train_tokens"], False)
+            pool = pool[idx]
+        LOG.info("no cached SAE; training on %d TOKEN-level vectors (rho=%.2f)",
+                 len(pool), corpus_rho)
+    else:
+        pool = activation_pool(cfg, rho=corpus_rho, max_rows=cfg.sae["train_tokens"])
+        LOG.info("no cached SAE; training on %d POOLED vectors (rho=%.2f). "
+                 "Run scripts/cache_token_activations.py for a token-level pool.",
+                 len(pool), corpus_rho)
     return get_sae(cfg, X_train=pool, seed=seed)
 
 

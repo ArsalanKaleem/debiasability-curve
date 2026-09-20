@@ -132,6 +132,102 @@ def extract(texts: List[str], cfg: Config, layer: int,
     return np.concatenate(out, axis=0)
 
 
+def extract_tokens(texts: List[str], cfg: Config, layer: int,
+                   max_vectors: int = 400_000, hook: Optional[str] = None,
+                   seed: int = 0) -> np.ndarray:
+    """Per-TOKEN activations, subsampled: [n_vectors, d_model] float16.
+
+    Why this exists: pooling one vector per document gave 4,352 training vectors
+    for a 4,096-latent dictionary - roughly one example per latent, which is far
+    too few to fit a dictionary and makes every conclusion about that dictionary
+    contestable. The same forward passes yield ~50x more data at token level,
+    because each document contributes one vector per non-padding token.
+
+    Probes and every evaluation still use POOLED representations; only the SAE's
+    training data changes. That keeps the dictionary comparable to published
+    SAEs, which are all trained on token-level activations.
+    """
+    import torch
+    from transformers import AutoModel, AutoTokenizer
+
+    hook = hook or cfg.model.get("hook_point", "resid")
+    set_threads(cfg.model["threads"])
+    torch.set_grad_enabled(False)
+
+    name = cfg.model["name"]
+    tok = AutoTokenizer.from_pretrained(name)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32)
+    model.eval()
+
+    handle, store = (None, None)
+    if hook != "resid":
+        handle, store = _capture(model, layer, hook)
+
+    rng = np.random.default_rng(seed)
+    collected: List[np.ndarray] = []
+    total = 0
+    batch_size, max_len = cfg.model["batch_size"], cfg.model["max_len"]
+    for start in range(0, len(texts), batch_size):
+        chunk = [str(t) for t in texts[start:start + batch_size]]
+        enc = tok(chunk, padding=True, truncation=True, max_length=max_len,
+                  return_tensors="pt")
+        res = model(**enc, output_hidden_states=(hook == "resid"))
+        hidden = res.hidden_states[layer + 1].numpy() if hook == "resid" else store["out"]
+        mask = enc["attention_mask"].numpy().astype(bool)
+        flat = hidden[mask]                       # [n_real_tokens, d]
+        collected.append(flat.astype(np.float16))
+        total += len(flat)
+        if (start // batch_size) % 20 == 0:
+            LOG.info("  token activations: %d vectors from %d/%d docs",
+                     total, start, len(texts))
+        if total >= max_vectors * 2:              # plenty; stop early
+            break
+    if handle is not None:
+        handle.remove()
+    del model
+
+    pooled = np.concatenate(collected, axis=0)
+    if len(pooled) > max_vectors:
+        idx = rng.choice(len(pooled), max_vectors, replace=False)
+        pooled = pooled[idx]
+    LOG.info("token-level pool: %d vectors of dim %d", len(pooled), pooled.shape[1])
+    return pooled
+
+
+def token_cache_path(cfg: Config, layer: int, rho: Optional[float] = None,
+                     hook: Optional[str] = None) -> Path:
+    rho = cfg.data["rho"] if rho is None else rho
+    hook = hook or cfg.model.get("hook_point", "resid")
+    model_tag = cfg.model["name"].split("/")[-1]
+    suffix = "" if hook == "resid" else f"_{hook}"
+    return (REPO_ROOT / cfg.paths["cache"] /
+            f"{cfg.data['dataset']}_{rho_tag(rho)}_{model_tag}_L{layer}{suffix}_TOKENS.npy")
+
+
+def build_token_cache(cfg: Config, rho: Optional[float] = None, layer: Optional[int] = None,
+                      max_vectors: int = 400_000, overwrite: bool = False) -> Path:
+    """Cache the token-level SAE training pool for one (rho, layer)."""
+    from .data import load_splits
+
+    rho = cfg.data["rho"] if rho is None else rho
+    layer = cfg.model["layer"] if layer is None else layer
+    path = token_cache_path(cfg, layer, rho)
+    if path.exists() and not overwrite:
+        LOG.info("token cache hit %s", path.name)
+        return path
+    splits = load_splits(cfg, rho)
+    texts = []
+    for name in ("train", "val", "test_iid"):
+        if name in splits:
+            texts.extend(splits[name]["text"].tolist())
+    acts = extract_tokens(texts, cfg, layer, max_vectors=max_vectors)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.save(path, acts)
+    return path
+
+
 def build_cache(cfg: Config, rho: Optional[float] = None,
                 layers: Optional[Iterable[int]] = None,
                 splits: Optional[Iterable[str]] = None,

@@ -77,6 +77,8 @@ sae:
   train_tokens: 400000       # number of cached activation vectors to train on
   normalize_decoder: true
   dead_latent_threshold: 1.0e-6
+  train_on_tokens: true      # train the dictionary on token-level activations
+                             # (pooled gives ~1 example per latent - far too few)
   reference_rho: 0.5         # the fixed corpus every SAE is trained on by default
   train_corpus_rho: null     # null = use reference_rho; set it only for E11 (the hedging test)
   load_path: null
