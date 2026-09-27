@@ -39,6 +39,7 @@ class SAEConfig:
     seed: int = 0
     normalize_decoder: bool = True
     train_corpus_rho: Optional[float] = None
+    device: str = "cpu"          # cpu | cuda | auto  (cuda path added for Qwen on Kaggle)
 
 
 class SAE:
@@ -78,6 +79,15 @@ class SAE:
 
     # ---------------- training ----------------
     def fit(self, X: np.ndarray, log_every: int = 200) -> "SAE":
+        """Train. Dispatches to the GPU path when cfg.device resolves to cuda.
+
+        Both paths implement the same algorithm (same init, batch order, Adam,
+        TopK, decoder normalisation), so they differ only by floating-point
+        order of operations. The Pythia-70M results in the paper used the CPU
+        path; nothing about that path has changed.
+        """
+        if _resolve_sae_device(self.cfg.device) == "cuda":
+            return self._fit_torch(X)
         cfg = self.cfg
         X = np.asarray(X, dtype=np.float32)
         rng = np.random.default_rng(cfg.seed)
@@ -116,6 +126,58 @@ class SAE:
                    "l0": epoch_l0 / max(batches, 1)}
             self.history.append(rec)
             LOG.info("  SAE epoch %d  mse=%.5f  l0=%.1f", epoch, rec["mse"], rec["l0"])
+        return self
+
+    def _fit_torch(self, X: np.ndarray, dev: str = "cuda") -> "SAE":
+        import torch
+        cfg = self.cfg
+        X = np.asarray(X, dtype=np.float32)
+        rng = np.random.default_rng(cfg.seed)               # same batch order as CPU path
+        self.b_dec = X.mean(axis=0).astype(np.float32)
+
+        t = lambda a: torch.tensor(a, device=dev, requires_grad=True)
+        W_enc, b_enc = t(self.W_enc), t(self.b_enc)
+        W_dec, b_dec = t(self.W_dec), t(self.b_dec)
+        opt = torch.optim.Adam([W_enc, b_enc, W_dec, b_dec], lr=cfg.lr,
+                               betas=(0.9, 0.999), eps=1e-8)
+        Xg = torch.tensor(X, device=dev)
+        n = len(X)
+        for epoch in range(cfg.epochs):
+            order = torch.tensor(rng.permutation(n), device=dev)
+            epoch_loss, epoch_l0, batches = 0.0, 0.0, 0
+            for start in range(0, n - cfg.batch_size + 1, cfg.batch_size):
+                xb = Xg[order[start:start + cfg.batch_size]]
+                pre = (xb - b_dec) @ W_enc.T + b_enc
+                if cfg.arch == "topk":
+                    vals, idx = pre.topk(cfg.k, dim=1)
+                    z = torch.zeros_like(pre).scatter(1, idx, vals.clamp(min=0))
+                else:
+                    z = torch.relu(pre)
+                x_hat = z @ W_dec.T + b_dec
+                loss = ((x_hat - xb) ** 2).sum(dim=1).mean()
+                if cfg.arch == "relu" and cfg.l1 > 0:
+                    loss = loss + cfg.l1 * z.sum(dim=1).mean()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                opt.step()
+                if cfg.normalize_decoder:
+                    with torch.no_grad():
+                        W_dec /= W_dec.norm(dim=0, keepdim=True) + 1e-8
+                with torch.no_grad():
+                    epoch_loss += float(((x_hat - xb) ** 2).sum(dim=1).mean())
+                    epoch_l0 += float((z > 0).sum(dim=1).float().mean())
+                batches += 1
+            rec = {"epoch": epoch, "mse": epoch_loss / max(batches, 1),
+                   "l0": epoch_l0 / max(batches, 1), "device": "cuda"}
+            self.history.append(rec)
+            LOG.info("  SAE epoch %d  mse=%.5f  l0=%.1f  [gpu]", epoch, rec["mse"], rec["l0"])
+        self.W_enc = W_enc.detach().cpu().numpy()
+        self.b_enc = b_enc.detach().cpu().numpy()
+        self.W_dec = W_dec.detach().cpu().numpy()
+        self.b_dec = b_dec.detach().cpu().numpy()
+        del Xg
+        if dev == "cuda":
+            torch.cuda.empty_cache()
         return self
 
     def _grads(self, xb: np.ndarray) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
@@ -185,6 +247,22 @@ class SAE:
         sae.W_dec, sae.b_dec = npz["W_dec"], npz["b_dec"]
         sae.history = meta.get("history", [])
         return sae
+
+
+def _resolve_sae_device(want: str) -> str:
+    want = str(want or "cpu").lower()
+    if want == "cpu":
+        return "cpu"
+    try:
+        import torch
+        ok = torch.cuda.is_available()
+    except Exception:
+        ok = False
+    if want in ("cuda", "auto") and ok:
+        return "cuda"
+    if want == "cuda":
+        LOG.warning("sae.device=cuda requested but no GPU; training on cpu")
+    return "cpu"
 
 
 def _topk(pre: np.ndarray, k: int, return_mask: bool = False):
@@ -312,6 +390,7 @@ def get_sae(cfg: Config, X_train: Optional[np.ndarray] = None,
         seed=cfg.sae["seed"] if seed is None else seed,
         normalize_decoder=cfg.sae["normalize_decoder"],
         train_corpus_rho=cfg.sae.get("train_corpus_rho"),
+        device=cfg.sae.get("device", "cpu"),
     )
     LOG.info("training SAE %s on %d vectors", sae_name(cfg, seed), len(X_train))
     sae = SAE(scfg).fit(X_train)

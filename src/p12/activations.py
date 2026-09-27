@@ -2,7 +2,7 @@
 
 This is the only expensive operation in the project, so it happens once per
 (model, dataset, rho, split, layer) and is written to disk as float16.
-Everything downstream .
+Everything downstream reads the cache.
 
 Memory discipline: one layer at a time, batches of `model.batch_size`, no
 gradients, and the model is freed as soon as extraction finishes.
@@ -57,6 +57,22 @@ def _submodule(block, hook: str):
     raise AttributeError(f"block {type(block).__name__} has no {hook} submodule")
 
 
+def _device(cfg: Config) -> str:
+    """Resolve model.device: 'cpu', 'cuda', or 'auto' (cuda when available).
+
+    Added for the Kaggle/Qwen replication. The CPU path is unchanged, so every
+    Pythia-70M result in the paper is reproduced bit-for-bit with device=cpu.
+    """
+    import torch
+    want = str(cfg.model.get("device", "cpu")).lower()
+    if want == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if want == "cuda" and not torch.cuda.is_available():
+        LOG.warning("model.device=cuda requested but no GPU found; using cpu")
+        return "cpu"
+    return want
+
+
 def _capture(model, layer: int, hook: str):
     """Register a forward hook and return (handle, store). store['out'] is filled per batch."""
     store: Dict[str, "np.ndarray"] = {}
@@ -64,7 +80,7 @@ def _capture(model, layer: int, hook: str):
 
     def fn(_module, _inputs, output):
         tensor = output[0] if isinstance(output, tuple) else output
-        store["out"] = tensor.detach().numpy()
+        store["out"] = tensor.detach().float().cpu().numpy()
 
     return target.register_forward_hook(fn), store
 
@@ -103,8 +119,10 @@ def extract(texts: List[str], cfg: Config, layer: int,
     tok = AutoTokenizer.from_pretrained(name)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32)
+    device = _device(cfg)
+    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32).to(device)
     model.eval()
+    LOG.info("model %s on %s", name, device)
 
     handle, store = (None, None)
     if hook != "resid":
@@ -116,19 +134,22 @@ def extract(texts: List[str], cfg: Config, layer: int,
         chunk = [str(t) for t in texts[start:start + batch_size]]
         enc = tok(chunk, padding=True, truncation=True, max_length=max_len,
                   return_tensors="pt")
+        enc = {k: v.to(device) for k, v in enc.items()}
         res = model(**enc, output_hidden_states=(hook == "resid"))
         if hook == "resid":
             # hidden_states[0] is the embedding output; layer i is hidden_states[i+1]
-            hidden = res.hidden_states[layer + 1].numpy()
+            hidden = res.hidden_states[layer + 1].float().cpu().numpy()
         else:
             hidden = store["out"]
-        mask = enc["attention_mask"].numpy()
+        mask = enc["attention_mask"].cpu().numpy()
         out.append(_pool(hidden, mask, cfg.model["pooling"]).astype(np.float16))
         if (start // batch_size) % 20 == 0:
             LOG.info("  extracted %d/%d", start, len(texts))
     if handle is not None:
         handle.remove()
     del model
+    if device == "cuda":
+        torch.cuda.empty_cache()
     return np.concatenate(out, axis=0)
 
 
@@ -158,8 +179,10 @@ def extract_tokens(texts: List[str], cfg: Config, layer: int,
     tok = AutoTokenizer.from_pretrained(name)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32)
+    device = _device(cfg)
+    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32).to(device)
     model.eval()
+    LOG.info("model %s on %s", name, device)
 
     handle, store = (None, None)
     if hook != "resid":
@@ -173,9 +196,11 @@ def extract_tokens(texts: List[str], cfg: Config, layer: int,
         chunk = [str(t) for t in texts[start:start + batch_size]]
         enc = tok(chunk, padding=True, truncation=True, max_length=max_len,
                   return_tensors="pt")
+        enc = {k: v.to(device) for k, v in enc.items()}
         res = model(**enc, output_hidden_states=(hook == "resid"))
-        hidden = res.hidden_states[layer + 1].numpy() if hook == "resid" else store["out"]
-        mask = enc["attention_mask"].numpy().astype(bool)
+        hidden = (res.hidden_states[layer + 1].float().cpu().numpy()
+                  if hook == "resid" else store["out"])
+        mask = enc["attention_mask"].cpu().numpy().astype(bool)
         flat = hidden[mask]                       # [n_real_tokens, d]
         collected.append(flat.astype(np.float16))
         total += len(flat)
@@ -187,6 +212,8 @@ def extract_tokens(texts: List[str], cfg: Config, layer: int,
     if handle is not None:
         handle.remove()
     del model
+    if device == "cuda":
+        torch.cuda.empty_cache()
 
     pooled = np.concatenate(collected, axis=0)
     if len(pooled) > max_vectors:

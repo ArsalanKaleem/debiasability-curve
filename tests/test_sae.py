@@ -75,3 +75,36 @@ def test_sae_name_distinguishes_every_dictionary_changing_field():
         assert name != sae_name(base), f"{field} does not change the SAE filename"
         names.add(name)
     assert len(names) == 8, "two different configurations share a filename"
+
+
+def test_sae_device_falls_back_to_cpu_without_gpu():
+    """device=auto/cuda must never crash on a CPU-only machine; the Pythia
+    results were produced on CPU and must stay reproducible there."""
+    from p12.sae import _resolve_sae_device
+    assert _resolve_sae_device("cpu") == "cpu"
+    try:
+        import torch
+        has_gpu = torch.cuda.is_available()
+    except Exception:
+        has_gpu = False
+    if not has_gpu:
+        assert _resolve_sae_device("auto") == "cpu"
+        assert _resolve_sae_device("cuda") == "cpu"
+
+
+def test_qwen_configs_name_files_distinctly_from_pythia():
+    """Qwen caches and dictionaries must never collide with Pythia ones."""
+    import yaml
+
+    from p12.activations import cache_path
+    from p12.config import load_config
+    from p12.sae import sae_name
+
+    base = load_config(overrides=["data.dataset=biasbios"])
+    for name in ("qwen05", "qwen15"):
+        mc = yaml.safe_load(open(f"configs/{name}.yaml"))
+        ov = [f"{s}.{k}={v}" for s in ("model", "sae") for k, v in mc[s].items()]
+        q = load_config(overrides=ov + ["data.dataset=biasbios"])
+        assert sae_name(q) != sae_name(base)
+        assert cache_path(q, "train", q.model["layer"]) != cache_path(base, "train", base.model["layer"])
+        assert "Qwen" in sae_name(q)

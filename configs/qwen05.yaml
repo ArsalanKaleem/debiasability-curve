@@ -1,0 +1,15 @@
+# Replication on Qwen2.5-0.5B (Kaggle GPU). Layer chosen at the same RELATIVE
+# depth as the Pythia-70M results: Pythia layer 3 = hidden_states[4] of 6 blocks
+# (2/3 depth); Qwen2.5-0.5B has 24 blocks -> hidden_states[16] -> layer 15.
+# SAE width ~9x d_model (896), matching Pythia's 8x (512 -> 4096).
+run: {tag: qwen05}
+model:
+  name: Qwen/Qwen2.5-0.5B
+  layer: 15
+  max_len: 128
+  batch_size: 32
+  device: auto
+sae:
+  width: 8192
+  k: 40
+  device: auto

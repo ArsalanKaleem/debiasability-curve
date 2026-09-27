@@ -1,0 +1,13 @@
+# Replication on Qwen2.5-1.5B. 28 blocks -> 2/3 depth -> hidden_states[19] -> layer 18.
+# d_model 1536 -> SAE width 12288 (8x).
+run: {tag: qwen15}
+model:
+  name: Qwen/Qwen2.5-1.5B
+  layer: 18
+  max_len: 128
+  batch_size: 16
+  device: auto
+sae:
+  width: 12288
+  k: 40
+  device: auto
