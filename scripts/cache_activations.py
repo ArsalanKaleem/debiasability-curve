@@ -9,7 +9,7 @@ import argparse
 import time
 
 import _path  # noqa: F401
-from p12.activations import build_cache
+from p12.activations import build_cache, release_model
 from p12.config import add_config_args, config_from_args
 from p12.utils import LOG, peak_ram_mb, set_seed, set_threads, setup_logging
 
@@ -40,6 +40,7 @@ def main():
                 build_cache(cfg, rho=rho, layers=[layer], overwrite=args.overwrite, hook=hook)
                 LOG.info("rho=%.2f layer=%d hook=%s cached in %.1fs (peak RAM %.0f MB)",
                          rho, layer, hook, time.time() - start, peak_ram_mb())
+    release_model()        # free the GPU before the process exits
     LOG.info("done. next: python experiments/exp01_baseline.py")
 
 

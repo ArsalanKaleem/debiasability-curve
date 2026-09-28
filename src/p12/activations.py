@@ -5,10 +5,18 @@ This is the only expensive operation in the project, so it happens once per
 Everything downstream reads the cache.
 
 Memory discipline: one layer at a time, batches of `model.batch_size`, no
-gradients, and the model is freed as soon as extraction finishes.
+gradients, and the model is held in a single process-level slot rather than
+being reloaded per split.
+
+Why the single slot matters: the first GPU version reloaded the model inside
+every call to extract(). On CUDA each reload left roughly 1 GB stranded on the
+device (peak RAM climbed 6.6 -> 8.2 -> 12.2 GB across three rho levels) until a
+14.5 GB T4 ran out of memory mid-run. Loading once removes the leak entirely and
+also removes ~25% of the wall-clock time.
 """
 from __future__ import annotations
 
+import gc
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
@@ -18,6 +26,10 @@ import pandas as pd
 from .config import REPO_ROOT, Config
 from .data import load_splits, rho_tag
 from .utils import LOG, set_threads
+
+# Process-level model slot. Only ever holds one entry; switching model or
+# device evicts the previous one first.
+_MODEL_SLOT: Dict[str, object] = {"key": None, "tok": None, "model": None}
 
 
 def cache_path(cfg: Config, split: str, layer: int, rho: Optional[float] = None,
@@ -73,6 +85,48 @@ def _device(cfg: Config) -> str:
     return want
 
 
+def release_model() -> None:
+    """Drop the cached model and free GPU memory. Safe to call at any time."""
+    model = _MODEL_SLOT.get("model")
+    if model is not None:
+        try:
+            model.to("cpu")          # release the device copy before dropping it
+        except Exception:
+            pass
+    _MODEL_SLOT["key"] = None
+    _MODEL_SLOT["tok"] = None
+    _MODEL_SLOT["model"] = None
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+
+
+def _get_model(cfg: Config):
+    """Return (tokenizer, model, device), loading only if not already held."""
+    import torch
+    from transformers import AutoModel, AutoTokenizer
+
+    name = cfg.model["name"]
+    device = _device(cfg)
+    key = f"{name}@{device}"
+    if _MODEL_SLOT["key"] == key:
+        return _MODEL_SLOT["tok"], _MODEL_SLOT["model"], device
+
+    release_model()                  # evict any previous model first
+    tok = AutoTokenizer.from_pretrained(name)
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    model = AutoModel.from_pretrained(name, dtype=torch.float32).to(device)
+    model.eval()
+    _MODEL_SLOT.update(key=key, tok=tok, model=model)
+    LOG.info("model %s loaded on %s", name, device)
+    return tok, model, device
+
+
 def _capture(model, layer: int, hook: str):
     """Register a forward hook and return (handle, store). store['out'] is filled per batch."""
     store: Dict[str, "np.ndarray"] = {}
@@ -109,20 +163,12 @@ def extract(texts: List[str], cfg: Config, layer: int,
     to claim your reproduction is faithful rather than residual-stream-only.
     """
     import torch
-    from transformers import AutoModel, AutoTokenizer
 
     hook = hook or cfg.model.get("hook_point", "resid")
     set_threads(cfg.model["threads"])
     torch.set_grad_enabled(False)
 
-    name = cfg.model["name"]
-    tok = AutoTokenizer.from_pretrained(name)
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-    device = _device(cfg)
-    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32).to(device)
-    model.eval()
-    LOG.info("model %s on %s", name, device)
+    tok, model, device = _get_model(cfg)
 
     handle, store = (None, None)
     if hook != "resid":
@@ -143,13 +189,12 @@ def extract(texts: List[str], cfg: Config, layer: int,
             hidden = store["out"]
         mask = enc["attention_mask"].cpu().numpy()
         out.append(_pool(hidden, mask, cfg.model["pooling"]).astype(np.float16))
+        del res, enc                      # free device tensors before the next batch
         if (start // batch_size) % 20 == 0:
             LOG.info("  extracted %d/%d", start, len(texts))
     if handle is not None:
-        handle.remove()
-    del model
-    if device == "cuda":
-        torch.cuda.empty_cache()
+        handle.remove()                   # hooks must not outlive this call; the
+                                          # model itself stays in the shared slot
     return np.concatenate(out, axis=0)
 
 
@@ -169,20 +214,12 @@ def extract_tokens(texts: List[str], cfg: Config, layer: int,
     SAEs, which are all trained on token-level activations.
     """
     import torch
-    from transformers import AutoModel, AutoTokenizer
 
     hook = hook or cfg.model.get("hook_point", "resid")
     set_threads(cfg.model["threads"])
     torch.set_grad_enabled(False)
 
-    name = cfg.model["name"]
-    tok = AutoTokenizer.from_pretrained(name)
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-    device = _device(cfg)
-    model = AutoModel.from_pretrained(name, torch_dtype=torch.float32).to(device)
-    model.eval()
-    LOG.info("model %s on %s", name, device)
+    tok, model, device = _get_model(cfg)
 
     handle, store = (None, None)
     if hook != "resid":
@@ -204,16 +241,15 @@ def extract_tokens(texts: List[str], cfg: Config, layer: int,
         flat = hidden[mask]                       # [n_real_tokens, d]
         collected.append(flat.astype(np.float16))
         total += len(flat)
+        del res, enc                      # free device tensors before the next batch
         if (start // batch_size) % 20 == 0:
             LOG.info("  token activations: %d vectors from %d/%d docs",
                      total, start, len(texts))
         if total >= max_vectors * 2:              # plenty; stop early
             break
     if handle is not None:
-        handle.remove()
-    del model
-    if device == "cuda":
-        torch.cuda.empty_cache()
+        handle.remove()                   # hooks must not outlive this call; the
+                                          # model itself stays in the shared slot
 
     pooled = np.concatenate(collected, axis=0)
     if len(pooled) > max_vectors:
@@ -249,7 +285,10 @@ def build_token_cache(cfg: Config, rho: Optional[float] = None, layer: Optional[
     for name in ("train", "val", "test_iid"):
         if name in splits:
             texts.extend(splits[name]["text"].tolist())
-    acts = extract_tokens(texts, cfg, layer, max_vectors=max_vectors)
+    try:
+        acts = extract_tokens(texts, cfg, layer, max_vectors=max_vectors)
+    finally:
+        release_model()              # this script's last use of the model
     path.parent.mkdir(parents=True, exist_ok=True)
     np.save(path, acts)
     return path
@@ -258,8 +297,14 @@ def build_token_cache(cfg: Config, rho: Optional[float] = None, layer: Optional[
 def build_cache(cfg: Config, rho: Optional[float] = None,
                 layers: Optional[Iterable[int]] = None,
                 splits: Optional[Iterable[str]] = None,
-                overwrite: bool = False, hook: Optional[str] = None) -> Dict[str, Path]:
-    """Cache activations for one rho, one layer at a time."""
+                overwrite: bool = False, hook: Optional[str] = None,
+                keep_model: bool = True) -> Dict[str, Path]:
+    """Cache activations for one rho, one layer at a time.
+
+    The model is loaded at most once for the whole process. keep_model=True (the
+    default) leaves it resident so a loop over rho values does not reload it;
+    scripts call release_model() when finished.
+    """
     rho = cfg.data["rho"] if rho is None else rho
     hook = hook or cfg.model.get("hook_point", "resid")
     layers = list(layers) if layers is not None else [cfg.model["layer"]]
@@ -267,21 +312,25 @@ def build_cache(cfg: Config, rho: Optional[float] = None,
     split_names = list(splits) if splits is not None else list(data.keys())
 
     written: Dict[str, Path] = {}
-    for layer in layers:
-        for name in split_names:
-            df = data.get(name)
-            if df is None or not len(df):
-                continue
-            path = cache_path(cfg, name, layer, rho, hook)
-            if path.exists() and not overwrite:
-                LOG.info("cache hit %s", path.name)
+    try:
+        for layer in layers:
+            for name in split_names:
+                df = data.get(name)
+                if df is None or not len(df):
+                    continue
+                path = cache_path(cfg, name, layer, rho, hook)
+                if path.exists() and not overwrite:
+                    LOG.info("cache hit %s", path.name)
+                    written[f"{layer}:{name}"] = path
+                    continue
+                LOG.info("extracting %s layer %d hook=%s (%d rows)", name, layer, hook, len(df))
+                acts = extract(df["text"].tolist(), cfg, layer, hook=hook)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                np.save(path, acts)
                 written[f"{layer}:{name}"] = path
-                continue
-            LOG.info("extracting %s layer %d hook=%s (%d rows)", name, layer, hook, len(df))
-            acts = extract(df["text"].tolist(), cfg, layer, hook=hook)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            np.save(path, acts)
-            written[f"{layer}:{name}"] = path
+    finally:
+        if not keep_model:
+            release_model()
     return written
 
 
