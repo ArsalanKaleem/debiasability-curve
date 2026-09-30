@@ -1,208 +1,99 @@
-# Project 12 — The Correlation-Debiasability Curve
+# Debiasability Curve: SAE Feature Trimming Is Not Concept Erasure
 
-When does SAE-based feature trimming remove a spurious correlation, and when
-does it fail? Every published SHIFT/SCR result is measured at a single point
-(perfect correlation). This repo measures the whole curve, on CPU, with
-Pythia-70M.
+Code, configurations and results for the paper **"Trimming Sparse Autoencoder Features Is Not Concept Erasure: A Correlation Sweep on Pythia and Qwen"** (under review at AISTATS 2027).
 
-**Hardware target:** AMD Ryzen 5 7430U, 8 GB RAM, Windows 11, no CUDA.
-The SAE is implemented in NumPy, so the only thing that needs PyTorch is the
-transformer forward pass.
+> This repository is anonymised for double-blind review. Please do not attempt to identify the authors.
 
----
+## Summary
 
-## 1. Install
+SAE feature trimming (as in SHIFT and the SCR metric) removes latents associated with a spurious attribute. Published evaluations use a single operating point: training data where the spurious attribute predicts the label perfectly (ρ = 1). This repository sweeps the training correlation ρ from independence to perfect correlation and compares trimming against closed-form linear concept erasure (LEACE, INLP, mean-difference projection) at matched budget.
+
+Main findings:
+
+* On Pythia-70M, the benefit of trimming is concentrated at ρ = 1. Elsewhere it recovers only one to two accuracy points.
+* Rank-one LEACE dominates trimming at every ρ, on both OOD accuracy and adversarial spurious leakage.
+* Trimming leaves the spurious concept decodable. Leakage stays near its unedited level on both Pythia and Qwen2.5-0.5B.
+* A dictionary-only erasure capacity bound is conservative on Pythia but does not hold as a bound on Qwen.
+
+## Setup
+
+
+|                         | Pythia-70M-deduped             | Qwen2.5-0.5B             |
+| ----------------------- | ------------------------------ | ------------------------ |
+| Layer (residual stream) | 3 of 6 (d = 512)               | 15 of 24 (d = 896)       |
+| SAE                     | TopK, k = 40, width 4096       | TopK, k = 40, width 8192 |
+| SAE training tokens     | 364,675                        | 375,221                  |
+| Datasets                | Synthetic corpus, Bias in Bios | Bias in Bios             |
+| Hardware                | Consumer CPU                   | GPU                      |
+| Result rows             | 109,894                        | 25,893                   |
+
+* **Correlation grid:** ρ ∈ {0.5, 0.7, 0.85, 0.925, 0.96, 0.98, 1.0}
+* **Bias in Bios:***professor* vs. *nurse*, with gender as the spurious attribute
+* **Training sets:** 3000 examples, with a balanced out-of-distribution set of 1500
+
+## Repository structure
+
+```
+configs/        Experiment configurations (one per run family)
+data/           Dataset preparation and the synthetic corpus
+src/p12/        Library code: activations, SAEs, interventions, probes, metrics
+experiments/    Experiment entry points
+scripts/        Utility and pipeline scripts
+notebooks/      Exploratory analysis
+results/        Raw result rows (one row per configuration)
+tables/         Tables as reported in the paper
+figures/        Figures as reported in the paper
+tests/          Unit tests
+docs/           Paper draft and documentation
+RESULTS_SUMMARY.md   Short summary of headline numbers
+MANIFEST.txt         File manifest for the supplementary package
+```
+
+SAE checkpoints (`saes/`) and logs are not tracked because of their size. They can be regenerated from the configurations.
+
+## Installation
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate                 # Windows
-# source .venv/bin/activate            # Linux/macOS
-
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Verify:
+## Reproducing the results
+
+Every experiment is driven by a configuration file with fixed seeds. Each result row records its configuration hash and the commit it was produced from. Every field that determines a dictionary is encoded in the checkpoint filename.
+
+<!-- TODO: replace the placeholder commands below with the actual entry points in scripts/ and experiments/ -->
 
 ```bash
-python -m pytest tests -q               # 33 tests, ~5 seconds, no model needed
+# 1. Train SAEs (three seeds per model)
+python scripts/TODO_train_sae.py --config configs/TODO.yaml
+
+# 2. Run the correlation sweep and interventions
+python experiments/TODO_run_sweep.py --config configs/TODO.yaml
+
+# 3. Regenerate the paper's tables and figures from results/
+python scripts/TODO_make_figures.py
 ```
 
----
-
-## 2. Quickstart (no model download)
-
-The pipeline can be exercised end to end on fake activations. Use this to learn
-the code and to check a change did not break anything:
+To run the tests:
 
 ```bash
-python scripts/make_synth.py  --config configs/synth.yaml --set data.rho_grid=[0.5,0.9,1.0]
-python scripts/fake_cache.py                              --set data.rho_grid=[0.5,0.9,1.0]
-python experiments/exp01_baseline.py                      --set data.rho_grid=[0.5,0.9,1.0]
-python scripts/make_figures.py
+pytest tests/
 ```
 
-`fake_cache.py` is **development only**. Never report a number that came from it.
+## Measures
 
----
+* **OOD accuracy.** Target accuracy on the balanced held-out set.
+* **Residual leakage.** Accuracy of a freshly trained probe for the spurious attribute on the edited representation, fitted and scored on disjoint halves.
+* **Target retention.** Accuracy of a freshly trained probe for the target, measuring collateral damage.
+* **Noise floor.** The spread of outcomes under null interventions (random latents, neuron ablation, head refitting).
 
-## 3. Real pipeline
+## Known limitations
 
-```bash
-# 1. data (seconds)
-python scripts/make_synth.py --config configs/synth.yaml
+* Two models, one layer each, residual stream only, mean-pooled representations, and one profession pair.
+* The Qwen SAEs were trained on a short budget and were not audited for reconstruction fidelity. The Qwen trimming results carry that caveat; the LEACE results do not depend on the SAE.
 
-# 2. activations — the only expensive step. One layer, all rho levels.
-python scripts/cache_activations.py --layers 3
+## License
 
-# 3. controls FIRST, so you know what "nothing" looks like
-python experiments/exp15_controls.py
-
-# 4. the core result
-python experiments/exp04_rho_surface.py --config configs/exp04_rho_surface.yaml
-
-# 5. mechanism
-python experiments/exp06_purity.py
-python experiments/exp07_single_ablation.py
-python experiments/exp08_redundancy.py
-python experiments/exp18_prediction.py
-
-# 6. comparison and stability
-python experiments/exp13_baselines.py --config configs/exp13_baselines.yaml
-python experiments/exp12_seed_stability.py
-python experiments/exp14_eat.py --config configs/exp14_eat.yaml
-
-# 7. robustness
-python experiments/exp09_layers.py
-python experiments/exp17_ablation_mode.py
-
-# 8. figures and tables
-python scripts/make_figures.py
-```
-
-Second model (architecture-dependence check):
-
-```bash
-python scripts/cache_activations.py --config configs/gpt2.yaml --layers 6
-python experiments/exp16_gpt2.py    --config configs/gpt2.yaml
-```
-
-Other hook points (residual stream is the default; Marks et al. use all three):
-
-```bash
-python scripts/cache_activations.py --layers 3 --hooks resid mlp attn
-python experiments/exp04_rho_surface.py --set model.hook_point=mlp
-```
-
-Or use the orchestrator:
-
-```bash
-python scripts/run_all.py --stage all
-python scripts/run_all.py --stage core --set data.rho_grid=[0.9,1.0]
-```
-
-Real text (Stage B) needs one network call the first time:
-
-```bash
-python scripts/prepare_biasbios.py --config configs/biasbios.yaml
-python scripts/cache_activations.py --layers 3 --set data.dataset=biasbios
-python experiments/exp04_rho_surface.py --set data.dataset=biasbios
-```
-
----
-
-## 4. Configuration
-
-Nothing is hard-coded. `configs/base.yaml` holds every default; experiment
-configs deep-merge on top; `--set` overrides both:
-
-```bash
-python experiments/exp04_rho_surface.py \
-    --config configs/exp04_rho_surface.yaml \
-    --set model.layer=4 --set sae.width=16384 --set run.seeds=[0,1,2,3,4]
-```
-
-The resolved config is hashed, saved to `logs/`, and written into every results
-row, so any number can be traced back to the exact settings that produced it.
-
----
-
-## 5. Repository map
-
-| Path | What lives there |
-|---|---|
-| `src/p12/config.py` | config loading, deep merge, `--set`, hashing |
-| `src/p12/synth.py` | synthetic corpus: exact ρ, counterfactual twins, template split |
-| `src/p12/data.py` | both datasets, ρ-controlled Bias in Bios, leakage checks |
-| `src/p12/activations.py` | forward passes, float16 cache, one layer at a time |
-| `src/p12/sae.py` | NumPy TopK/ReLU SAE: train, encode, decode, diagnostics |
-| `src/p12/probes.py` | the three probes (biased / spurious / skyline) |
-| `src/p12/features.py` | attribution scoring, selection, seed overlap |
-| `src/p12/entanglement.py` | MI estimation, purity, E(f), set purity |
-| `src/p12/interventions.py` | ablation, attenuation, mean-patching, single-latent effects |
-| `src/p12/erasure.py` | LEACE, INLP, mean-difference baselines |
-| `src/p12/shift.py` | vanilla SHIFT and entanglement-aware trimming |
-| `src/p12/metrics.py` | every reported number |
-| `src/p12/stats.py` | bootstrap CIs, paired tests, noise floor |
-| `src/p12/evaluate.py` | the fixed evaluation protocol |
-| `experiments/` | one file per experiment, config-driven, writes CSV rows only |
-| `paper/` | LaTeX skeleton: one section file per contribution, wired to `figures/` |
-| `scripts/` | data prep, caching, SAE grid, orchestration, figures |
-| `results/results.csv` | append-only long format; figures read this and nothing else |
-
----
-
-## 6. Results schema
-
-One row per measured number:
-
-```
-tag, experiment, dataset, rho, model, layer, sae, sae_seed,
-method, k, seed, split, metric, value, ci_low, ci_high, n,
-config_hash, git, timestamp
-```
-
-Figures never recompute. If a number is not in this file, it does not go in the
-paper.
-
----
-
-## 7. Things that will bite you
-
-**The recovered fraction is undefined at low ρ.** Its denominator is
-`skyline − baseline`, which approaches zero when there is nothing to recover.
-`recovered_fraction` returns NaN below a 0.05 gap and `gain_*` (the raw accuracy
-difference) is always reported alongside. Published SCR numbers never hit this
-because they only ever measure ρ = 1.
-
-**Estimate entanglement on balanced data only.** At high ρ a probe for the
-spurious attribute trained on biased data is nearly the target probe, so purity
-measured there is meaningless. `entanglement.balanced_only` enforces this.
-
-**Refitting the head is itself an intervention.** `exp15_controls.py` measures
-what refitting alone buys. Subtract it before claiming a trimming effect.
-
-**Zero-ablation moves representations off-distribution.** `mean_patch_latents`
-is the less destructive alternative; report the difference at least once.
-
-**Single-latent effects need held-out probing.** Training and scoring the
-spurious probe on the same rows saturates it and every effect reads as exactly
-zero. `residual_leakage` splits the balanced set in half; use it, not a
-fit-and-score on the same data.
-
-**Ablation licenses interventional claims, not counterfactual ones.** Keep the
-language precise in the write-up.
-
-**Mean-ablation equals zero-ablation for a refit linear probe.** The two edits
-differ by a constant vector, which the probe absorbs into its intercept. They
-only diverge with a frozen head (`--set intervention.refit_head=false`) or a
-nonlinear one. `exp17_ablation_mode.py` measures this; a test asserts it. The
-comparison that does carry information is keeping versus dropping the SAE
-reconstruction error, which changes results substantially.
-
----
-
-## 8. Next steps
-
-See `docs/NEXT_STEPS.md` for the ordered task list, and `docs/claims.md` for the
-pre-registration that must be frozen before the headline comparison is run.
+<!-- TODO: add a license (e.g. MIT) before public release -->
