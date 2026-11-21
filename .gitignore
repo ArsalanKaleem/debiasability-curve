@@ -34,3 +34,7 @@ logs/
 .DS_Store
 Thumbs.db
 .vscode/
+# Manuscript material stays out of the code repository
+paper/
+exp23_bundle.zip
+results/kaggle_qwen/
