@@ -1,0 +1,13 @@
+mode,k,sae_seed,leak_linear,overlap
+per-token,20,0,1.0,0.9
+pooled,20,0,1.0,0.9
+per-token,200,0,0.939,0.58
+pooled,200,0,1.0,0.58
+per-token,20,1,1.0,0.9
+pooled,20,1,1.0,0.9
+per-token,200,1,0.9355,0.59
+pooled,200,1,1.0,0.59
+per-token,20,2,1.0,0.9
+pooled,20,2,1.0,0.9
+per-token,200,2,0.931,0.605
+pooled,200,2,1.0,0.605
