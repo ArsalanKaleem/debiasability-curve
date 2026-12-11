@@ -38,3 +38,8 @@ Thumbs.db
 paper/
 exp23_bundle.zip
 results/kaggle_qwen/
+
+# Local datasets and Kaggle downloads (rebuilt by the scripts)
+data/biasbios/
+data/synth/
+results/kaggle_qwen24/
