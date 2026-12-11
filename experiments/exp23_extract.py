@@ -102,12 +102,27 @@ def run_set(texts, cfg, layer, saes, torch, device):
 def main():
     cfg, _, args = setup("exp23_extract", extra_args=[
         (("--synth-pool",), dict(type=int, default=24000)),
-        (("--sae-seeds",), dict(type=int, nargs="*", default=[0, 1, 2]))])
+        (("--sae-seeds",), dict(type=int, nargs="*", default=[0, 1, 2])),
+        (("--external",), dict(nargs="*", default=None,
+                               help="dictionary_learning TopK ae.pt files (e.g. SAEBench) used instead of "
+                                    "our SAEs; each needs a sibling <name>.config.json with trainer.k")),
+        (("--tag-suffix",), dict(default=""))])
+    import json
     import torch
     layer = cfg.model["layer"]
     _, _, device = _get_model(cfg)
-    saes = []
-    for s in args.sae_seeds:
+    saes, ext = [], {}
+    if args.external:
+        # External dictionaries keep their own seeds/indices 0..len-1 in the output.
+        args.sae_seeds = list(range(len(args.external)))
+        for s, p in zip(args.sae_seeds, args.external):
+            sd = torch.load(p, map_location="cpu", weights_only=True)
+            k = int(json.loads(Path(p).with_suffix(".config.json").read_text())["trainer"]["k"])
+            W_enc, b_enc, b_dec = sd["encoder.weight"].float(), sd["encoder.bias"].float(), sd["b_dec"].float()
+            ext[s] = (sd["decoder.weight"].float().T.numpy(), W_enc.numpy())     # D [F, d], E [F, d]
+            saes.append((W_enc.to(device), b_enc.to(device), b_dec.to(device), k))
+            LOG.info("external SAE %s: width %d, k %d", p, W_enc.shape[0], k)
+    for s in ([] if args.external else args.sae_seeds):
         sae = get_sae_for_run(cfg, seed=s)
         saes.append((torch.as_tensor(sae.W_enc, device=device), torch.as_tensor(sae.b_enc, device=device),
                      torch.as_tensor(sae.b_dec, device=device), int(sae.cfg.k)))
@@ -128,11 +143,17 @@ def main():
             out[f"{name}_M{s}"] = m
         LOG.info("set %s done in %.0fs", name, time.time() - t)
     for s in args.sae_seeds:
-        out[f"D{s}"] = get_sae_for_run(cfg, seed=s).W_dec.T.astype(np.float32)   # [F, d]
+        if args.external:
+            out[f"D{s}"], out[f"E{s}"] = ext[s][0].astype(np.float32), ext[s][1].astype(np.float32)
+        else:
+            out[f"D{s}"] = get_sae_for_run(cfg, seed=s).W_dec.T.astype(np.float32)   # [F, d]
+    if args.external:
+        args.skip_audit = True
     # Audit every dictionary on token activations it was not trained on (review point:
     # the Qwen dictionaries had not been checked for reconstruction quality).
     try:
-        import json
+        if getattr(args, "skip_audit", False):
+            raise RuntimeError("external dictionaries: audited by their publisher")
         from p12.activations import token_cache_path
         from p12.sae import training_corpus_rho
         tp = token_cache_path(cfg, layer, training_corpus_rho(cfg))
@@ -148,7 +169,7 @@ def main():
         LOG.warning("SAE audit skipped: %s", e)
     root = Path(__file__).resolve().parents[1] / "data" / "exp23"
     root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{cfg.data['dataset']}_{cfg.model['name'].split('/')[-1]}_L{layer}.npz"
+    path = root / f"{cfg.data['dataset']}_{cfg.model['name'].split('/')[-1]}{args.tag_suffix}_L{layer}.npz"
     np.savez_compressed(path, **out)
     LOG.info("wrote %s", path)
 
