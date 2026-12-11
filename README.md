@@ -101,6 +101,66 @@ python analysis/make_exp24_figures.py
 Outputs are in `results/exp24/` (`*_leak.csv` with linear and MLP leakage and profession
 retention; `*_ood.csv`), `tables/exp24/` and `figures/exp24/`.
 
+## exp25 and exp26: why the atom span works, and how much the labels do
+
+Pythia-70M only (our SAEs and SAEBench SAEs on Bias in Bios, ten repetitions; synthetic
+corpus, five). Retention cost is the drop in profession accuracy, in points.
+
+**Equal cost (exp25).** Within a cost of one point at `n` = 50, the atom span leaves
+0.804 and the hybrid 0.789, against 0.936 for LEACE and 0.932 for the best INLP. The
+advantage does not come from removing more dimensions.
+
+**Other bases (exp25).** Ranked the same way at `n` = 50 within 2.5 points: SAE decoder
+0.696, ICA 0.880, k-means and sparse dictionary learning 0.919, a ranked random frame
+0.980; PCA has no `k` inside the budget. Caveats: at `n` = 1508 the top 5 PCA directions
+match the SAE span (0.699 at 1.8 points), and these bases were fitted on 1,500 unlabelled
+documents, far less than the SAE saw.
+
+**Mechanism (exp25).** Held-out leakage tracks the residual Mahalanobis separation after
+the edit (Spearman 0.97 to 0.99 per setting). The atom span leaves 8% of it already at
+`n` = 50; LEACE leaves 54% at `n` = 50 and 2% at `n` = 1508; with SAEBench dictionaries the
+atom span leaves 28%. At `k` = 200 the atom span removes about 90% of the activation
+variance (a random span of the same rank: 39%). No label-only rule for `k` was reliable;
+report the trade-off curve and use `k` between `d/4` and `0.4d` as a heuristic.
+
+**Few and no labels (exp26).** Held-out leakage at `k` = 200:
+
+| Labels | Our SAEs, Bias in Bios | SAEBench SAEs | Synthetic |
+| :-- | --: | --: | --: |
+| none (atoms ranked by unlabelled activations) | 0.737 | 0.905 | 0.999 |
+| 6 | 0.757 | 0.889 | 0.984 |
+| 10 | 0.705 | 0.884 | 0.961 |
+| 50 | 0.686 | 0.890 | 0.915 |
+| LEACE, 10 / 50 labels | 0.977 / 0.942 | same | 0.999 / 0.983 |
+
+On Bias in Bios gender is a dominant feature of the dictionary, so an unlabelled ranking
+gets most of the way; on the synthetic corpus the labels do the work. Removing the top
+200 principal directions without labels gives 0.59 but costs 34 points.
+
+**SAE text overlap.** Our Bias in Bios SAEs were trained, without labels, on biographies
+that include 1817 of the 3008 erasure-pool texts. `experiments/check_sae_text_overlap.py`
+shows this does not drive the result: at `n` = 50 the atom span leaves 0.702 on probe-test
+biographies the SAE saw and 0.670 on ones it did not (LEACE 0.940 and 0.928), and 0.752
+against 0.933 for LEACE when every split comes from unseen biographies.
+
+Run them (after the exp23 extraction and, for SAEBench, the exp24 extraction):
+
+```bash
+python experiments/exp25_atom_analysis.py --set data.dataset=biasbios --n-probe 750
+python experiments/exp25_atom_analysis.py --set data.dataset=biasbios --n-probe 750 --tag-suffix _saebench
+python experiments/exp25_atom_analysis.py --set data.dataset=synth --reps 5
+python experiments/exp26_low_label.py --set data.dataset=biasbios --n-probe 750
+python experiments/exp26_low_label.py --set data.dataset=biasbios --n-probe 750 --tag-suffix _saebench
+python experiments/exp26_low_label.py --set data.dataset=synth --reps 5
+python experiments/check_sae_text_overlap.py
+python analysis/make_exp25_figures.py
+python analysis/make_exp26_figures.py
+```
+
+Outputs are in `results/exp25/`, `results/exp26/`, `tables/exp25/`, `tables/exp26/`,
+`figures/exp25/` and `figures/exp26/`; `docs/exp25_results.md` and
+`docs/exp26_results.md` give the full write-ups.
+
 ## Earlier analysis (superseded where it conflicts with exp23 and exp24)
 
 The summary below is from the withdrawn version. Its LEACE leakage numbers (about 0.37) are
