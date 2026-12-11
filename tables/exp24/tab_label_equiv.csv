@@ -1,0 +1,17 @@
+setting,method,leak_at_n50,leace_at_n50,leace_labels_needed
+"Pythia-70M, Bias in Bios (our SAEs)",atomspan200,0.6961333333333334,0.9356,738
+"Pythia-70M, Bias in Bios (our SAEs)",hybrid200,0.6914666666666667,0.9356,769
+"Pythia-70M, Bias in Bios (our SAEs)",atomspan100,0.8044,0.9356,284
+"Pythia-70M, Bias in Bios (our SAEs)",encspan200,0.9134666666666666,0.9356,86
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",atomspan200,0.8913333333333334,0.9356,118
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",hybrid200,0.8454666666666668,0.9356,190
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",atomspan100,0.9056000000000001,0.9356,102
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",encspan200,0.9658666666666669,0.9356,<= 50
+"Qwen2.5-0.5B, Bias in Bios (our SAEs)",atomspan200,0.7958666666666667,0.8795999999999999,347
+"Qwen2.5-0.5B, Bias in Bios (our SAEs)",hybrid200,0.788,0.8795999999999999,388
+"Qwen2.5-0.5B, Bias in Bios (our SAEs)",atomspan100,0.8066666666666666,0.8795999999999999,298
+"Qwen2.5-0.5B, Bias in Bios (our SAEs)",encspan200,0.8694666666666666,0.8795999999999999,72
+"Pythia-70M, synthetic (our SAEs)",atomspan200,0.9147000000000001,0.98275,155
+"Pythia-70M, synthetic (our SAEs)",hybrid200,0.8867499999999999,0.98275,212
+"Pythia-70M, synthetic (our SAEs)",atomspan100,0.985,0.98275,<= 50
+"Pythia-70M, synthetic (our SAEs)",encspan200,0.9995,0.98275,<= 50
