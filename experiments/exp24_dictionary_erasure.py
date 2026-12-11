@@ -119,10 +119,11 @@ def main():
         (("--n-probe",), dict(type=int, default=None)),
         (("--skip",), dict(nargs="*", default=[])),
         (("--quick",), dict(action="store_true", help="2 reps, 2 n values: smoke test")),
-        (("--tag-suffix",), dict(default="", help="read the exp23 cache built with this suffix, e.g. _saebench"))])
+        (("--tag-suffix",), dict(default="", help="read the exp23 cache built with this suffix, e.g. _saebench")),
+        (("--out-dir",), dict(default=None, help="write CSVs here instead of results/exp24 (use for smoke tests)"))])
     tag = f"{cfg.data['dataset']}_{cfg.model['name'].split('/')[-1]}{args.tag_suffix}"
     d = np.load(ROOT / "data" / "exp23" / f"{tag}_L{cfg.model['layer']}.npz")
-    out = ROOT / "results" / "exp24"
+    out = Path(args.out_dir) if args.out_dir else ROOT / "results" / "exp24"
     out.mkdir(parents=True, exist_ok=True)
     seeds = sorted(int(k[1:]) for k in d.files if k.startswith("D") and k[1:].isdigit())
     X, s, y = d["pool_X"].astype(np.float64), d["pool_s"].astype(int), d["pool_y"].astype(int)
