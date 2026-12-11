@@ -16,10 +16,10 @@ Qwen2.5-0.5B (layer 15 of 24, TopK SAEs of width 8192, three seeds) on one GPU.
    !pip install -q pyyaml scikit-learn scipy pandas pyarrow
    !rm -rf /kaggle/working/dc && cp -r "{src}" /kaggle/working/dc
    %cd /kaggle/working/dc
-   !bash kaggle/run_qwen.sh 2>&1 | tee /kaggle/working/qwen_exp23.log
-   !cd /kaggle/working && zip -qr exp23_qwen_results.zip dc/results/exp23 dc/logs qwen_exp23.log
+   !SKIP_EXP23=1 bash kaggle/run_qwen.sh 2>&1 | tee /kaggle/working/qwen_exp23.log
+   !cd /kaggle/working && zip -qr exp24_qwen_results.zip dc/results/exp23 dc/results/exp24 dc/logs qwen_exp23.log
    ```
 
 5. Save Version, Save & Run All. Expect about 1 to 2 hours; the token cache and
    SAE training take most of it.
-6. Download `exp23_qwen_results.zip` from the Output tab.
+6. Download `exp24_qwen_results.zip` from the Output tab.
