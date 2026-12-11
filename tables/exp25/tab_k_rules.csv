@@ -1,0 +1,82 @@
+setting,n,rule,k,leak,cost
+"Pythia-70M, Bias in Bios (our SAEs)",50,capture_w >= 0.7,29.0,0.8738666666666667,-0.18666666666667053
+"Pythia-70M, Bias in Bios (our SAEs)",50,capture_w >= 0.8,90.0,0.8285333333333333,0.6933333333333314
+"Pythia-70M, Bias in Bios (our SAEs)",50,capture_w >= 0.9,240.0,0.6737333333333334,3.813333333333328
+"Pythia-70M, Bias in Bios (our SAEs)",50,cv: smallest k within 0.02 of min cv leak,107.0,0.818,1.8133333333333301
+"Pythia-70M, Bias in Bios (our SAEs)",50,fixed k = 200,200.0,0.6961333333333333,2.4533333333333274
+"Pythia-70M, Bias in Bios (our SAEs)",50,k = d/4 (nearest grid),150.0,0.73,1.493333333333331
+"Pythia-70M, Bias in Bios (our SAEs)",50,"oracle: min leak, cost <= 1.0",106.0,0.7837333333333334,0.506666666666663
+"Pythia-70M, Bias in Bios (our SAEs)",50,"oracle: min leak, cost <= 2.5",165.0,0.7304,1.5733333333333288
+"Pythia-70M, Bias in Bios (our SAEs)",50,"oracle: min leak, cost <= 5.0",230.0,0.6877333333333333,2.8666666666666596
+"Pythia-70M, Bias in Bios (our SAEs)",250,capture_w >= 0.7,24.0,0.8709333333333333,0.22666666666666946
+"Pythia-70M, Bias in Bios (our SAEs)",250,capture_w >= 0.8,95.0,0.8071999999999999,0.8933333333333282
+"Pythia-70M, Bias in Bios (our SAEs)",250,capture_w >= 0.9,250.0,0.6654666666666667,4.29333333333333
+"Pythia-70M, Bias in Bios (our SAEs)",250,cv: smallest k within 0.02 of min cv leak,310.0,0.6436,6.226666666666662
+"Pythia-70M, Bias in Bios (our SAEs)",250,fixed k = 200,200.0,0.6873333333333334,1.9999999999999987
+"Pythia-70M, Bias in Bios (our SAEs)",250,k = d/4 (nearest grid),150.0,0.7241333333333333,1.5733333333333333
+"Pythia-70M, Bias in Bios (our SAEs)",250,"oracle: min leak, cost <= 1.0",100.5,0.7909333333333334,0.5600000000000016
+"Pythia-70M, Bias in Bios (our SAEs)",250,"oracle: min leak, cost <= 2.5",172.5,0.7186666666666667,1.4400000000000013
+"Pythia-70M, Bias in Bios (our SAEs)",250,"oracle: min leak, cost <= 5.0",225.0,0.6734666666666667,2.759999999999998
+"Pythia-70M, Bias in Bios (our SAEs)",1508,capture_w >= 0.7,105.0,0.8029333333333334,0.9466666666666679
+"Pythia-70M, Bias in Bios (our SAEs)",1508,capture_w >= 0.8,195.0,0.7026666666666667,2.6533333333333298
+"Pythia-70M, Bias in Bios (our SAEs)",1508,capture_w >= 0.9,350.0,0.6275999999999999,6.733333333333327
+"Pythia-70M, Bias in Bios (our SAEs)",1508,cv: smallest k within 0.02 of min cv leak,380.0,0.6172,7.773333333333328
+"Pythia-70M, Bias in Bios (our SAEs)",1508,fixed k = 200,200.0,0.6938666666666666,2.73333333333333
+"Pythia-70M, Bias in Bios (our SAEs)",1508,k = d/4 (nearest grid),150.0,0.7389333333333333,1.453333333333332
+"Pythia-70M, Bias in Bios (our SAEs)",1508,"oracle: min leak, cost <= 1.0",98.5,0.8004,0.23999999999999577
+"Pythia-70M, Bias in Bios (our SAEs)",1508,"oracle: min leak, cost <= 2.5",162.5,0.7246666666666667,1.453333333333332
+"Pythia-70M, Bias in Bios (our SAEs)",1508,"oracle: min leak, cost <= 5.0",240.0,0.6744,3.3999999999999964
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,capture_w >= 0.7,45.0,0.9218666666666666,0.10666666666666491
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,capture_w >= 0.8,122.5,0.9026666666666667,0.3466666666666607
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,capture_w >= 0.9,310.0,0.8468,3.7466666666666613
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,cv: smallest k within 0.02 of min cv leak,114.5,0.8970666666666667,0.9466666666666657
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,fixed k = 200,200.0,0.8913333333333334,0.8399999999999963
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,k = d/4 (nearest grid),150.0,0.9013333333333333,0.8266666666666644
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,"oracle: min leak, cost <= 1.0",168.5,0.8964000000000001,0.49333333333333124
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,"oracle: min leak, cost <= 2.5",230.0,0.8805333333333334,1.2666666666666637
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",50,"oracle: min leak, cost <= 5.0",300.0,0.8526666666666667,3.119999999999994
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,capture_w >= 0.7,51.5,0.9178666666666666,0.21333333333332982
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,capture_w >= 0.8,145.0,0.8992000000000001,0.6666666666666676
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,capture_w >= 0.9,320.0,0.8389333333333333,3.8266666666666636
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,cv: smallest k within 0.02 of min cv leak,345.0,0.8252,4.679999999999995
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,fixed k = 200,200.0,0.8827999999999999,1.4400000000000024
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,k = d/4 (nearest grid),150.0,0.8987999999999999,0.7866666666666666
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,"oracle: min leak, cost <= 1.0",130.0,0.8942666666666665,0.28000000000000136
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,"oracle: min leak, cost <= 2.5",255.0,0.8621333333333334,1.8133333333333332
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",250,"oracle: min leak, cost <= 5.0",310.0,0.8486666666666667,2.879999999999998
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,capture_w >= 0.7,145.0,0.8992000000000001,0.7733333333333303
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,capture_w >= 0.8,290.0,0.8505333333333333,2.89333333333333
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,capture_w >= 0.9,400.0,0.7968,6.533333333333329
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,cv: smallest k within 0.02 of min cv leak,400.0,0.7968,6.533333333333329
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,fixed k = 200,200.0,0.8826666666666666,0.9733333333333306
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,k = d/4 (nearest grid),150.0,0.8972,0.7999999999999963
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,"oracle: min leak, cost <= 1.0",150.0,0.8950666666666667,0.26666666666666505
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,"oracle: min leak, cost <= 2.5",220.0,0.8733333333333333,1.5466666666666629
+"Pythia-70M, Bias in Bios (SAEBench SAEs)",1508,"oracle: min leak, cost <= 5.0",310.0,0.8392,3.4399999999999964
+"Pythia-70M, synthetic (our SAEs)",50,capture_w >= 0.7,130.0,0.962,0.589999999999995
+"Pythia-70M, synthetic (our SAEs)",50,capture_w >= 0.8,170.0,0.9345000000000001,0.4699999999999993
+"Pythia-70M, synthetic (our SAEs)",50,capture_w >= 0.9,300.0,0.8402,1.9499999999999962
+"Pythia-70M, synthetic (our SAEs)",50,cv: smallest k within 0.02 of min cv leak,275.0,0.852,2.4899999999999967
+"Pythia-70M, synthetic (our SAEs)",50,fixed k = 200,200.0,0.9124000000000001,0.950000000000002
+"Pythia-70M, synthetic (our SAEs)",50,k = d/4 (nearest grid),150.0,0.9509000000000001,0.369999999999997
+"Pythia-70M, synthetic (our SAEs)",50,"oracle: min leak, cost <= 1.0",200.0,0.9038999999999999,0.5899999999999994
+"Pythia-70M, synthetic (our SAEs)",50,"oracle: min leak, cost <= 2.5",270.0,0.8596999999999999,1.4399999999999968
+"Pythia-70M, synthetic (our SAEs)",50,"oracle: min leak, cost <= 5.0",340.0,0.8048,3.219999999999998
+"Pythia-70M, synthetic (our SAEs)",250,capture_w >= 0.7,95.0,0.9698,0.15999999999999792
+"Pythia-70M, synthetic (our SAEs)",250,capture_w >= 0.8,150.0,0.9218999999999999,0.18999999999999684
+"Pythia-70M, synthetic (our SAEs)",250,capture_w >= 0.9,300.0,0.7823,1.509999999999998
+"Pythia-70M, synthetic (our SAEs)",250,cv: smallest k within 0.02 of min cv leak,400.0,0.6992,6.68
+"Pythia-70M, synthetic (our SAEs)",250,fixed k = 200,200.0,0.8765000000000001,0.27999999999999803
+"Pythia-70M, synthetic (our SAEs)",250,k = d/4 (nearest grid),150.0,0.9218999999999999,0.18999999999999684
+"Pythia-70M, synthetic (our SAEs)",250,"oracle: min leak, cost <= 1.0",240.0,0.8394999999999999,0.3799999999999981
+"Pythia-70M, synthetic (our SAEs)",250,"oracle: min leak, cost <= 2.5",260.0,0.8239000000000001,0.5699999999999994
+"Pythia-70M, synthetic (our SAEs)",250,"oracle: min leak, cost <= 5.0",320.0,0.7655,2.2699999999999987
+"Pythia-70M, synthetic (our SAEs)",1000,capture_w >= 0.7,100.0,0.9601,0.19000000000000128
+"Pythia-70M, synthetic (our SAEs)",1000,capture_w >= 0.8,160.0,0.9016,0.44999999999999707
+"Pythia-70M, synthetic (our SAEs)",1000,capture_w >= 0.9,300.0,0.7786,1.3099999999999956
+"Pythia-70M, synthetic (our SAEs)",1000,cv: smallest k within 0.02 of min cv leak,400.0,0.6865,7.099999999999997
+"Pythia-70M, synthetic (our SAEs)",1000,fixed k = 200,200.0,0.8609,0.15999999999999792
+"Pythia-70M, synthetic (our SAEs)",1000,k = d/4 (nearest grid),150.0,0.9188000000000001,0.43999999999999817
+"Pythia-70M, synthetic (our SAEs)",1000,"oracle: min leak, cost <= 1.0",240.0,0.8253999999999999,0.20999999999999686
+"Pythia-70M, synthetic (our SAEs)",1000,"oracle: min leak, cost <= 2.5",280.0,0.7910999999999999,0.8199999999999964
+"Pythia-70M, synthetic (our SAEs)",1000,"oracle: min leak, cost <= 5.0",320.0,0.7663,1.9999999999999971
