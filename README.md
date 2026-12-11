@@ -54,7 +54,54 @@ Outputs are in `results/exp23/`: `*_leak.csv` (leakage by method, protocol and `
 the plug-in prediction and MLP-probe values), `*_ood.csv`, `*_pooling.csv` and
 `*_sae_diag.json`.
 
-## Earlier analysis (superseded where it conflicts with exp23)
+## exp24: the SAE dictionary as a label-efficient prior
+
+exp23 shows linear erasure needs many labels while SAE trimming needs few but stalls.
+exp24 lets the dictionary supply the subspace and uses the labels only to rank it: rank
+latents by `|w . d_i| * E[z_i]` on the `n` fitting examples, orthonormalise the decoder
+atoms of the top `k`, and project their span out of the centred representation (the
+"atom span"). The "hybrid" fits LEACE after that projection. Controls of the same rank:
+a random subspace, `k` random atoms, and the encoder rows of the same latents (the
+rank-`k` Select-and-Project variant). Same held-out protocol as exp23, ten repetitions.
+
+Held-out leakage at `n` = 50, `k` = 200 (chance = 0.5):
+
+| Setting | Unedited | LEACE | Atom span | Hybrid | Encoder span | Random subspace | LEACE labels to match |
+| :-- | --: | --: | --: | --: | --: | --: | --: |
+| Pythia, Bias in Bios (our SAEs) | 0.985 | 0.936 | 0.696 | 0.691 | 0.913 | 0.983 | ~740 |
+| Pythia, Bias in Bios (SAEBench SAEs) | 0.985 | 0.936 | 0.891 | 0.845 | 0.966 | 0.983 | ~120 |
+| Qwen2.5-0.5B, Bias in Bios | 0.902 | 0.880 | 0.796 | 0.788 | 0.869 | 0.889 | ~350 |
+| Pythia, synthetic | 1.000 | 0.983 | 0.915 | 0.887 | 1.000 | 1.000 | ~155 |
+
+What this shows:
+
+* With 50 labels the atom span does what LEACE needs hundreds of labels for; random
+  subspaces and random atoms of the same rank remove nothing.
+* Decoder atoms, not encoder directions, carry the benefit.
+* The atom span is flat in `n`, like trimming. The hybrid is below LEACE at every `n` in
+  all four settings (0.576 vs 0.628 at `n` = 1508 on Pythia, Bias in Bios).
+* Cost: about 2.5 points of profession accuracy at `k` = 200 on Pythia (about 9 at
+  `k` = 400). `k` = 200 was chosen after seeing the sweep.
+* The saving is much smaller with SAEBench dictionaries (trained on general text) than
+  with ours (trained on Bias in Bios at rho = 0.5); domain match and the balanced SAE
+  corpus are not yet separated.
+
+Run it (after the exp23 extraction):
+
+```bash
+python experiments/exp24_dictionary_erasure.py --set data.dataset=biasbios --n-probe 750
+python experiments/exp24_dictionary_erasure.py --set data.dataset=synth
+# public SAEBench dictionaries (Pythia-70M layer 3, k = 40; widths 4096, 4096, 16384)
+python experiments/exp23_extract.py --set data.dataset=biasbios --external saes/saebench/trainer_4.pt saes/saebench/trainer_5.pt saes/saebench/trainer_6.pt --tag-suffix _saebench
+python experiments/exp24_dictionary_erasure.py --set data.dataset=biasbios --n-probe 750 --tag-suffix _saebench
+# figures and tables
+python analysis/make_exp24_figures.py
+```
+
+Outputs are in `results/exp24/` (`*_leak.csv` with linear and MLP leakage and profession
+retention; `*_ood.csv`), `tables/exp24/` and `figures/exp24/`.
+
+## Earlier analysis (superseded where it conflicts with exp23 and exp24)
 
 The summary below is from the withdrawn version. Its LEACE leakage numbers (about 0.37) are
 the in-sample artefact described above, and its trimming numbers come from applying SAEs
