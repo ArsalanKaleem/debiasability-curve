@@ -129,8 +129,11 @@ def cv_leak_curve(Xf, sf, Dn, Mf, ks, seed):
     return out
 
 
-def fit_bases(U, seed, d):
-    """Unsupervised bases [m, d] (unit rows) fitted on unlabelled U only."""
+def fit_bases(U, seed, d, wide=False, dl_epochs=10):
+    """Unsupervised bases [m, d] (unit rows) fitted on unlabelled U only.
+
+    wide=True adds k-means with 4096 centroids, the SAE's width. dl_epochs sets the
+    passes of dictionary learning (one pass suffices on the large token pool)."""
     Uc = U - U.mean(0)
     out = {}
     t = time.time()
@@ -140,9 +143,21 @@ def fit_bases(U, seed, d):
     out["ica"] = ica.mixing_.T                                   # columns of the mixing matrix = atoms
     km = MiniBatchKMeans(n_clusters=min(512, len(U) // 3), random_state=seed, n_init=3, batch_size=1024).fit(Uc)
     out["kmeans"] = km.cluster_centers_
-    dl = MiniBatchDictionaryLearning(n_components=1024, alpha=1.0, batch_size=256, max_iter=10,
+    if wide:
+        out["kmeans4096"] = MiniBatchKMeans(n_clusters=4096, random_state=seed, n_init=1,
+                                            batch_size=4096).fit(Uc).cluster_centers_
+        LOG.info("  k-means 4096 done at %.0fs", time.time() - t)
+    dl = MiniBatchDictionaryLearning(n_components=1024, alpha=1.0, batch_size=256, max_iter=dl_epochs,
                                      random_state=seed)
-    out["dictlearn"] = dl.fit(Uc / Uc.std()).components_
+    if not wide:
+        out["dictlearn"] = dl.fit(Uc / Uc.std()).components_
+    else:                                    # large token pool: stream batches, no full copies
+        mu, sd = U.mean(0), float(Uc.std())
+        order = np.random.default_rng(seed).permutation(len(U))
+        for ep in range(dl_epochs):
+            for i in range(0, len(order), 4096):
+                dl.partial_fit((U[order[i:i + 4096]] - mu) / sd)
+        out["dictlearn"] = dl.components_
     out["randframe"] = np.random.default_rng(seed).normal(size=(4096, d))
     LOG.info("  bases fitted in %.0fs", time.time() - t)
     return {k: unit_rows(v.astype(np.float64)) for k, v in out.items()}
@@ -160,7 +175,10 @@ def main():
         (("--skip",), dict(nargs="*", default=[])),
         (("--quick",), dict(action="store_true")),
         (("--tag-suffix",), dict(default="")),
-        (("--out-dir",), dict(default=None))])
+        (("--out-dir",), dict(default=None)),
+        (("--basis-data",), dict(choices=["balanced", "tokens"], default="balanced",
+                                 help="fit the unsupervised bases on the balanced split (default) "
+                                      "or on the token-level pool the SAE was trained on"))])
     tag = f"{cfg.data['dataset']}_{cfg.model['name'].split('/')[-1]}{args.tag_suffix}"
     d = np.load(ROOT / "data" / "exp23" / f"{tag}_L{cfg.model['layer']}.npz")
     out = Path(args.out_dir) if args.out_dir else ROOT / "results" / "exp25"
@@ -185,7 +203,20 @@ def main():
 
     # Unsupervised bases: fitted once, without labels, on a split disjoint from the pool.
     Ub = d["balanced_X"].astype(np.float64)
-    bases = fit_bases(Ub, 0, dim) if "bases" not in args.skip else {}
+    if "bases" in args.skip:
+        bases = {}
+    elif args.basis_data == "tokens":
+        from p12.activations import token_cache_path
+        from p12.sae import training_corpus_rho
+        tp = token_cache_path(cfg, cfg.model["layer"], training_corpus_rho(cfg))
+        T = np.load(tp).astype(np.float32)
+        if len(T) > cfg.sae["train_tokens"]:            # same subsample rule as SAE training
+            T = T[np.random.default_rng(0).choice(len(T), cfg.sae["train_tokens"], False)]
+        LOG.info("fitting bases on the SAE's token pool %s: %d vectors", tp.name, len(T))
+        bases = fit_bases(T, 0, dim, wide=True, dl_epochs=1)
+        del T
+    else:
+        bases = fit_bases(Ub, 0, dim)
     Ubc = Ub - Ub.mean(0)
     rows_k, rows_b = [], []
     for rep in range(reps):
