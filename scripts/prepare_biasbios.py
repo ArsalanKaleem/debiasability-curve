@@ -1,6 +1,7 @@
 """Build rho-controlled Bias in Bios splits.
 
     python scripts/prepare_biasbios.py --config configs/biasbios.yaml
+    python scripts/prepare_biasbios.py --config configs/civil.yaml   (CivilComments)
 
 Needs network access on first run (HuggingFace datasets). The raw filtered frame
 is cached to data/biasbios/raw.parquet so later runs are offline.
@@ -22,10 +23,13 @@ def main():
     setup_logging("prepare_biasbios", cfg.run["log_dir"])
     set_seed(cfg.run["seed"])
 
-    raw_path = REPO_ROOT / cfg.paths["data"] / "biasbios" / "raw.parquet"
+    raw_path = REPO_ROOT / cfg.paths["data"] / cfg.data["dataset"] / "raw.parquet"
     if raw_path.exists():
         raw = pd.read_parquet(raw_path)
         LOG.info("loaded cached raw frame: %d rows", len(raw))
+    elif cfg.data["dataset"] != "biasbios":
+        raise FileNotFoundError(f"{raw_path} is missing; it is built once from the source data "
+                                "(see the dataset's config file)")
     else:
         raw = load_biasbios_raw(cfg)
         raw_path.parent.mkdir(parents=True, exist_ok=True)

@@ -46,8 +46,8 @@ RHOS = (0.96, 0.98, 1.0)
 
 def gender_pool(cfg, args) -> pd.DataFrame:
     root = Path(__file__).resolve().parents[1]
-    if cfg.data["dataset"] == "biasbios":
-        raw = pd.read_parquet(root / "data" / "biasbios" / "raw.parquet")
+    if cfg.data["dataset"] in ("biasbios", "civil"):
+        raw = pd.read_parquet(root / "data" / cfg.data["dataset"] / "raw.parquet")
         raw = raw.drop_duplicates("text")
         # the balanced OOD set must stay unseen: drop its texts from the pool
         bal = set(load_splits(cfg, rho=1.0)["balanced"].text)

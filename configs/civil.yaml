@@ -1,0 +1,16 @@
+# Data-preparation config for CivilComments (WILDS version), used as a second real-text
+# benchmark:  python scripts/prepare_biasbios.py --config configs/civil.yaml
+#
+# data/civil/raw.parquet holds comments that mention exactly one of Black or White
+# identity (WILDS identity annotations), with columns text, y (1 = toxic) and
+# s (1 = mentions White identity, 0 = mentions Black identity), at most 3000 per cell.
+# s = 1 for White so that the two large cells are the rho-aligned ones; the smallest
+# cell (toxic, Black) is then only needed for the conflicting examples.
+run: {tag: prepare_civil}
+data:
+  dataset: civil
+  n_train: 3000
+  n_val: 500
+  n_test: 1200
+  n_cf: 0        # real comments have no counterfactual twins;
+                 # the balanced split is the OOD set
