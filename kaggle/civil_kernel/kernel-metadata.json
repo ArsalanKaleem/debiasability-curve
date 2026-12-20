@@ -1,0 +1,14 @@
+{
+  "id": "arsalankaleem/debiasability-civil-run",
+  "title": "debiasability civil run",
+  "code_file": "run_missing_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": ["arsalankaleem/debiasability-civil-bundle"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

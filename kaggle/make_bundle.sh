@@ -7,7 +7,9 @@ rm -f exp23_bundle.zip
 import zipfile, pathlib
 root = pathlib.Path(".")
 pats = ("src/p12/*.py", "experiments/*.py", "scripts/*.py", "configs/*.yaml", "kaggle/*",
-        "data/biasbios/raw.parquet", "data/biasbios/rho_*/*.parquet", "requirements.txt")
+        "data/biasbios/raw.parquet", "data/biasbios/rho_*/*.parquet",
+        "data/civil/raw.parquet", "data/civil/rho_*/*.parquet", "saes/saebench/*.json",
+        "requirements.txt")
 keep = sorted({p for pat in pats for p in root.glob(pat) if p.is_file()})
 with zipfile.ZipFile("exp23_bundle.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for f in keep:
