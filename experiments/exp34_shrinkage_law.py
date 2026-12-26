@@ -10,6 +10,7 @@ is not equivariant and acts as a prior. Compare, at each n, the residual separat
 against the exact law r1(n) with D^2 from the pool reference.
 Writes results/exp34/<tag>_shrinkage.csv.
 """
+import glob
 import os
 import sys
 
@@ -22,6 +23,8 @@ sys.path.insert(0, "paper/audit")
 from exp25_atom_analysis import Ref  # noqa: E402
 
 TAGS = {"biasbios_pythia-70m-deduped": 750, "synth_pythia-70m-deduped": 2000}
+if os.environ.get("P12_TAG"):                     # e.g. a Qwen arm on Kaggle
+    TAGS = {os.environ["P12_TAG"]: 750}
 NS = (10, 20, 50, 100, 250, 500, 1000)
 REPS = 5
 os.makedirs("results/exp34", exist_ok=True)
@@ -48,7 +51,7 @@ def shrunk(Xf, c):
 
 
 for tag, n_probe in TAGS.items():
-    z = np.load(f"data/exp23/{tag}_L3.npz")
+    z = np.load(glob.glob(f"data/exp23/{tag}_L*.npz")[0])
     X, s = z["pool_X"].astype(float), z["pool_s"].astype(int)
     N, dim = X.shape
     rows = []
