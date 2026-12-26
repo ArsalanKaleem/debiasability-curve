@@ -1,0 +1,29 @@
+{
+ "model": "qwen05b",
+ "hf": "Qwen/Qwen2.5-0.5B",
+ "layer": 15,
+ "dtype": "float32",
+ "sae": null,
+ "args": {
+  "model": "qwen05b",
+  "pairs": [
+   "professor-physician",
+   "journalist-psychologist",
+   "attorney-teacher"
+  ],
+  "cap": 6000,
+  "reps": 5,
+  "n_probe": 2000,
+  "n_cost": 300,
+  "local": ""
+ },
+ "professor-physician": {
+  "N": 24000
+ },
+ "journalist-psychologist": {
+  "N": 24000
+ },
+ "attorney-teacher": {
+  "N": 24000
+ }
+}

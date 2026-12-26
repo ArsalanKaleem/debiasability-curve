@@ -1,0 +1,37 @@
+{
+ "model": "pythia70m",
+ "hf": "EleutherAI/pythia-70m-deduped",
+ "layer": 3,
+ "dtype": "float32",
+ "sae": "saes/saebench/trainer_4.pt",
+ "args": {
+  "model": "pythia70m",
+  "pairs": [
+   "professor-physician",
+   "journalist-psychologist",
+   "attorney-teacher"
+  ],
+  "cap": 6000,
+  "reps": 5,
+  "n_probe": 2000,
+  "n_cost": 300,
+  "local": ""
+ },
+ "professor-physician": {
+  "N": 24000,
+  "sae_ev": 0.9742876107353913,
+  "sae_l0": 40.0
+ },
+ "kmeans_s": 11.178954362869263,
+ "kmeans_tokens": 192000,
+ "journalist-psychologist": {
+  "N": 24000,
+  "sae_ev": 0.9759926294186663,
+  "sae_l0": 40.0
+ },
+ "attorney-teacher": {
+  "N": 24000,
+  "sae_ev": 0.9754462345451828,
+  "sae_l0": 40.0
+ }
+}
