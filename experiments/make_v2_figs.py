@@ -49,7 +49,7 @@ fig.savefig("figures/v2/fig_bound.png", dpi=200)
 # ---- in-model cost
 sets = [("biasbios_pythia-70m-deduped", "Pythia, Bias in Bios"), ("civil_pythia-70m-deduped", "Pythia, CivilComments"),
         ("biasbios_Qwen2.5-0.5B", "Qwen, Bias in Bios"), ("civil_Qwen2.5-0.5B", "Qwen, CivilComments")]
-fig, axes = plt.subplots(1, 4, figsize=(6.8, 2.0), sharey=True)
+fig, axes = plt.subplots(1, 4, figsize=(6.8, 2.2), sharey=True)
 lab = {"atomspan": ("SAE atom span", C["atom"], "s"), "pca_top": ("top PCA directions", "#7c3aed", "D"),
        "randspan": ("random subspace", C["random"], "^"), "span_leace": ("LEACE inside atom span", C["construction"], "o")}
 for ax, (tag, title) in zip(axes, sets):
@@ -63,8 +63,8 @@ for ax, (tag, title) in zip(axes, sets):
     ax.set_title(title, fontsize=7.5)
     ax.set_xlabel("k")
 axes[0].set_ylabel("added next-token loss\n(nats/token)")
-axes[-1].legend(loc="upper left", fontsize=6)
-fig.tight_layout()
+fig.tight_layout(rect=(0, 0.1, 1, 1))
+fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=5, fontsize=6.5)
 fig.savefig("figures/v2/fig_model_cost.pdf")
 fig.savefig("figures/v2/fig_model_cost.png", dpi=200)
 print("ok")
