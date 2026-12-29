@@ -1,8 +1,34 @@
-# Debiasability Curve: SAE Feature Trimming and Concept Erasure
+# Debiasability Curve: how many labels concept erasure needs
 
-Code, configurations and results for a study of SAE feature trimming against linear concept
-erasure. An earlier version was submitted to AISTATS 2027 and withdrawn. The current
-analysis is **exp23** below; it corrects two problems in the earlier one.
+Code, configurations and results for *How Many Labels Does Concept Erasure Need? A Lower Bound
+for Prior-Free Erasers and the Price of a Dictionary Prior*
+([arXiv:2612.27328](https://arxiv.org/abs/2612.27328)).
+
+## Where each result comes from
+
+| Result in the paper | Script | Results |
+| :-- | :-- | :-- |
+| Leakage below chance when the eraser is fitted on the probe's data | `exp23_extract.py`, `exp23_analyze.py` | `results/exp23/` |
+| Atom span, hybrid and controls | `exp24_dictionary_erasure.py`, `exp26_low_label.py` | `results/exp24/`, `results/exp26/` |
+| SAE against other bases | `exp25_atom_analysis.py` | `results/exp25/`, `results/exp27/` |
+| Unlabelled covariance does not help LEACE | `exp28_semisup_leace.py` | `results/exp28/` |
+| Label-count law | `exp29_coverage_law.py`, `law_rep_bootstrap.py` | `results/exp29/` |
+| Added next-token loss | `exp30_model_cost.py` | `results/exp30/` |
+| Lower bound | `exp32_uncertainty_bound.py`, `exp33_bound_oracle.py` | `results/exp32/`, `results/exp33/` |
+| LEACE variants leave the same residual | `exp34_shrinkage_law.py` | `results/exp34/` |
+| Variance-matched control | `exp35_prior_rank_one.py` | `results/exp35/` |
+| Nonlinear probes | `exp36_nonlinear_leak.py` | `results/exp36/` |
+| Gemma-2-2B and three more occupation pairs | `exp37_large_model.py` | `results/exp37/` |
+| Every number in the text | `paper_numbers.py`, `exp37_paper_numbers.py` | |
+
+Scripts are in `experiments/`. The proof is in `docs/theory_cost_of_uncertainty.md`.
+
+The sections below were written as the experiments ran. Where they differ from the paper, the
+paper is right. In particular, the SAE's advantage over other bases mostly disappears once every
+basis is fitted on the same unlabelled data (exp27), and with 50 labels and 200 atoms the
+dictionary beats the lower bound for gender but not for profession (exp37).
+
+An earlier version was submitted to AISTATS 2027 and withdrawn. exp23 corrects two problems in it.
 
 ## exp23: concept erasure is a finite-sample problem
 
