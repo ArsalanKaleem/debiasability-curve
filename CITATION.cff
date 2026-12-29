@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the paper below."
+title: "How Many Labels Does Concept Erasure Need? A Lower Bound for Prior-Free Erasers and the Price of a Dictionary Prior"
+authors:
+  - family-names: Kaleem
+    given-names: Arsalan
+    orcid: "https://orcid.org/0009-0002-9054-6965"
+    affiliation: "The Shaikh Ayaz University, Shikarpur, Pakistan"
+repository-code: "https://github.com/ArsalanKaleem/debiasability-curve"
+date-released: "2026-12-16"
+preferred-citation:
+  type: article
+  title: "How Many Labels Does Concept Erasure Need? A Lower Bound for Prior-Free Erasers and the Price of a Dictionary Prior"
+  authors:
+    - family-names: Kaleem
+      given-names: Arsalan
+      orcid: "https://orcid.org/0009-0002-9054-6965"
+  year: 2026
+  journal: "arXiv preprint"
+  doi: "10.48550/arXiv.2612.27328"
+  url: "https://arxiv.org/abs/2612.27328"
