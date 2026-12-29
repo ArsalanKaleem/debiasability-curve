@@ -391,38 +391,38 @@
  "law": {
   "Pythia, Bias in Bios": {
    "points": 53,
-   "corr": 0.9996,
-   "median_abs_err": 0.002
+   "corr": 0.9999,
+   "median_abs_err": 0.0
   },
   "Pythia, CivilComments": {
    "points": 53,
-   "corr": 0.9983,
-   "median_abs_err": 0.01
+   "corr": 0.9998,
+   "median_abs_err": 0.004
   },
   "Pythia, SAEBench SAEs": {
    "points": 53,
-   "corr": 0.9996,
-   "median_abs_err": 0.004
+   "corr": 0.9999,
+   "median_abs_err": 0.002
   },
   "Pythia, synthetic": {
    "points": 53,
    "corr": 0.9985,
-   "median_abs_err": 0.003
+   "median_abs_err": 0.002
   },
   "Qwen, Bias in Bios": {
    "points": 53,
-   "corr": 0.9979,
-   "median_abs_err": 0.015
+   "corr": 0.9996,
+   "median_abs_err": 0.007
   },
   "Qwen, CivilComments": {
    "points": 53,
-   "corr": 0.9925,
-   "median_abs_err": 0.031
+   "corr": 0.9966,
+   "median_abs_err": 0.017
   },
   "ALL": {
    "points": 318,
-   "corr": 0.9962,
-   "median_abs_err": 0.007
+   "corr": 0.9988,
+   "median_abs_err": 0.004
   }
  },
  "model_cost_dCE": {
